@@ -1,0 +1,16 @@
+{
+  "repo": "https://github.com/CherryHQ/cherry-studio",
+  "tag": "v2.2.8",
+  "commit": "c7f224673d6e9e1e56344232308daee827d8091b",
+  "archive_sha256": "55139cad7953e7c856fe0b70182330bc52dbd11bfddc89c8e885519d2fa5e21c",
+  "license": "AGPL-3.0",
+  "provider_registry_license": "MIT",
+  "generator": "scripts/freeze-cherry.py",
+  "migrations": "migrations/sqlite-drizzle",
+  "init": "src/main/data/db/DbService.ts",
+  "runner": "src/main/data/db/runMigrations.ts",
+  "custom_sql": "src/main/data/db/customSqls.ts",
+  "seeds": "src/main/data/db/seeding/seederRegistry.ts",
+  "compatible_revisions": "src/main/data/db/restore/appliedChain.ts",
+  "profile": "en-US, fixed clock and UUIDs, no welcome topic, agent sessions or system workspaces"
+}

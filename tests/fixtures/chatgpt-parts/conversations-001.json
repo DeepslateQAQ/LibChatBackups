@@ -1,0 +1,93 @@
+[
+  {
+    "conversation_id": "gpt-sky",
+    "title": "Sky colour",
+    "create_time": 1767225650.125,
+    "update_time": 1767225651.375,
+    "current_node": "sky-end",
+    "mapping": {
+      "sky-root": {
+        "id": "sky-root",
+        "parent": null,
+        "children": [
+          "sky-q"
+        ],
+        "message": null
+      },
+      "sky-q": {
+        "id": "sky-q",
+        "parent": "sky-root",
+        "children": [
+          "sky-end"
+        ],
+        "message": {
+          "id": "sky-q",
+          "author": {
+            "role": "user",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1767225650.125,
+          "update_time": null,
+          "content": {
+            "content_type": "multimodal_text",
+            "parts": [
+              {
+                "content_type": "image_asset_pointer",
+                "asset_pointer": "file-service://file-BC2402",
+                "size_bytes": 69,
+                "width": 1,
+                "height": 1
+              },
+              "这是什么颜色？"
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": false,
+          "weight": 1,
+          "metadata": {
+            "attachments": [
+              {
+                "id": "file-BC2402",
+                "name": "蓝天.png",
+                "size": 69,
+                "mime_type": "image/png",
+                "source": "library",
+                "library_file_id": "libfile_BC2402"
+              }
+            ]
+          },
+          "recipient": "all"
+        }
+      },
+      "sky-end": {
+        "id": "sky-end",
+        "parent": "sky-q",
+        "children": [],
+        "message": {
+          "id": "sky-end",
+          "author": {
+            "role": "assistant",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1767225651.375,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "蓝色。"
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1,
+          "metadata": {
+            "model_slug": "gpt-4o-mini"
+          },
+          "recipient": "all"
+        }
+      }
+    }
+  }
+]

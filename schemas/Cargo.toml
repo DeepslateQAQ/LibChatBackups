@@ -1,0 +1,18 @@
+[package]
+name = "lcb-schemas"
+description = "Offline application schema exports for LibChatBackups"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+include = ["src/**", "build.rs", "README.md", "**/*.json", "**/*.sql", "**/*.sqlite", "**/LICENSE*"]
+
+[features]
+default = ["rikkahub", "kelivo", "cherry-studio"]
+rikkahub = []
+kelivo = []
+cherry-studio = []
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -1,0 +1,26 @@
+[package]
+name = "lcb-codec-cherry-studio"
+description = "cherry-studio backup codec for LibChatBackups"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lcb-storage.workspace = true
+lcb-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+uuid.workspace = true
+percent-encoding.workspace = true
+chrono.workspace = true
+regex = "1"
+lcb-schemas = { workspace = true, features = ["cherry-studio"] }
+
+[lib]
+path = "src/lib.rs"
+
+[dev-dependencies]
+tempfile.workspace = true

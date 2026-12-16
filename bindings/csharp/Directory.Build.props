@@ -1,0 +1,27 @@
+<Project>
+
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+
+    <!-- Repository root: bindings/csharp is two levels below it. -->
+    <LcbRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</LcbRepoRoot>
+
+    <!-- Directory holding the native lcb_ffi library. LCB_LIBRARY_DIR from the
+         environment is honoured; the default is ../../target/release relative
+         to bindings/csharp. Override with -p:LcbLibraryDir=... -->
+    <LcbLibraryDir Condition="'$(LcbLibraryDir)' == '' and '$(LCB_LIBRARY_DIR)' != ''">$(LCB_LIBRARY_DIR)</LcbLibraryDir>
+    <LcbLibraryDir Condition="'$(LcbLibraryDir)' == ''">$(LcbRepoRoot)/target/release</LcbLibraryDir>
+
+    <!-- Optional staged layout <dir>/runtimes/<rid>/native/<library> with the
+         native libraries collected from all five packaged platforms. -->
+    <LcbNativeStageDir Condition="'$(LcbNativeStageDir)' == ''">$(LcbRepoRoot)/artifacts/native</LcbNativeStageDir>
+
+    <!-- RID that identifies the locally built native library in the package. -->
+    <LcbNativeRid Condition="'$(LcbNativeRid)' == '' and '$(NETCoreSdkRuntimeIdentifier)' != ''">$(NETCoreSdkRuntimeIdentifier)</LcbNativeRid>
+    <LcbNativeRid Condition="'$(LcbNativeRid)' == ''">$([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)</LcbNativeRid>
+  </PropertyGroup>
+
+</Project>

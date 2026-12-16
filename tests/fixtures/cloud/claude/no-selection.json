@@ -1,0 +1,125 @@
+[
+  {
+    "uuid": "cc000000-0000-4000-8000-000000000001",
+    "name": "Lantern records",
+    "summary": "Two plans for the lantern room.",
+    "model": "claude-sonnet-4-5",
+    "is_starred": true,
+    "project_uuid": "cb000000-0000-4000-8000-000000000001",
+    "account": {
+      "uuid": "ca000000-0000-4000-8000-000000000001"
+    },
+    "created_at": "2026-01-01T00:00:02.000123Z",
+    "updated_at": "2026-01-01T00:00:15.000123Z",
+    "chat_messages": [
+      {
+        "uuid": "ce000000-0000-4000-8000-000000000001",
+        "sender": "human",
+        "text": "Draft a closing note.",
+        "created_at": "2026-01-01T00:00:02.000123Z",
+        "content": [
+          {
+            "type": "text",
+            "start_timestamp": "2026-01-01T00:00:02.000123Z",
+            "stop_timestamp": "2026-01-01T00:00:03.000123Z",
+            "text": "Draft a closing note."
+          }
+        ],
+        "attachments": [
+          {
+            "file_name": "requirements.txt",
+            "file_size": 120,
+            "file_type": "txt",
+            "extracted_content": "Switch off the lamp before locking up."
+          }
+        ],
+        "files": [
+          {
+            "file_uuid": "cf000000-0000-4000-8000-000000000001",
+            "file_name": "requirements.txt"
+          }
+        ],
+        "parent_message_uuid": "00000000-0000-0000-0000-000000000000"
+      },
+      {
+        "uuid": "ce000000-0000-4000-8000-000000000002",
+        "sender": "assistant",
+        "text": "Use a paper reminder.",
+        "created_at": "2026-01-01T00:00:04.000123Z",
+        "content": [],
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "ce000000-0000-4000-8000-000000000001"
+      },
+      {
+        "uuid": "ce000000-0000-4000-8000-000000000003",
+        "sender": "assistant",
+        "text": "Lights off. Lock the door.",
+        "created_at": "2026-01-01T00:00:06.000123Z",
+        "content": [
+          {
+            "type": "thinking",
+            "start_timestamp": "2026-01-01T00:00:06.000123Z",
+            "stop_timestamp": "2026-01-01T00:00:07.000123Z",
+            "thinking": "The lock comes last.",
+            "summaries": [
+              {
+                "summary": "Check the order."
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "start_timestamp": "2026-01-01T00:00:07.000123Z",
+            "stop_timestamp": "2026-01-01T00:00:08.000123Z",
+            "text": "Lights off. "
+          },
+          {
+            "type": "tool_use",
+            "start_timestamp": "2026-01-01T00:00:08.000123Z",
+            "stop_timestamp": "2026-01-01T00:00:09.000123Z",
+            "id": "tool-lamp",
+            "name": "artifacts",
+            "input": {
+              "id": "lamp-note",
+              "command": "create",
+              "type": "text/markdown",
+              "title": "Closing card",
+              "content": "# Close\n\nLamp off, then lock.\n"
+            }
+          },
+          {
+            "type": "tool_result",
+            "start_timestamp": "2026-01-01T00:00:09.000123Z",
+            "stop_timestamp": "2026-01-01T00:00:10.000123Z",
+            "tool_use_id": "tool-lamp",
+            "content": [
+              {
+                "type": "text",
+                "uuid": "ce000000-0000-4000-8000-000000000006",
+                "text": "Card created."
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "start_timestamp": "2026-01-01T00:00:10.000123Z",
+            "stop_timestamp": "2026-01-01T00:00:11.000123Z",
+            "text": "Lock the door.",
+            "citations": [
+              {
+                "details": {
+                  "url": "https://example.invalid/lock",
+                  "title": "Lock checklist"
+                }
+              }
+            ]
+          }
+        ],
+        "attachments": [],
+        "files": [],
+        "parent_message_uuid": "ce000000-0000-4000-8000-000000000001"
+      }
+    ]
+  }
+]

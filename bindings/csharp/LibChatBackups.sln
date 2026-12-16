@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{56DC3491-DCC0-4497-B93B-DC1EE4F6327C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LibChatBackups", "src\LibChatBackups\LibChatBackups.csproj", "{9A6E789E-9F85-44E6-86DB-DB63AAB6D7CE}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{001F562B-6055-4436-8C5E-F4BD3BFFC5D2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LibChatBackups.Tests", "tests\LibChatBackups.Tests\LibChatBackups.Tests.csproj", "{2A87CAC1-ECA6-488C-BD60-093BB540AD02}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9A6E789E-9F85-44E6-86DB-DB63AAB6D7CE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9A6E789E-9F85-44E6-86DB-DB63AAB6D7CE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9A6E789E-9F85-44E6-86DB-DB63AAB6D7CE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9A6E789E-9F85-44E6-86DB-DB63AAB6D7CE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2A87CAC1-ECA6-488C-BD60-093BB540AD02}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2A87CAC1-ECA6-488C-BD60-093BB540AD02}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2A87CAC1-ECA6-488C-BD60-093BB540AD02}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2A87CAC1-ECA6-488C-BD60-093BB540AD02}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{9A6E789E-9F85-44E6-86DB-DB63AAB6D7CE} = {56DC3491-DCC0-4497-B93B-DC1EE4F6327C}
+		{2A87CAC1-ECA6-488C-BD60-093BB540AD02} = {001F562B-6055-4436-8C5E-F4BD3BFFC5D2}
+	EndGlobalSection
+EndGlobal

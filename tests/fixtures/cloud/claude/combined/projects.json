@@ -1,0 +1,24 @@
+[
+  {
+    "uuid": "cb000000-0000-4000-8000-000000000001",
+    "name": "Lantern room",
+    "description": "Opening and closing procedures.",
+    "is_private": true,
+    "is_starter_project": false,
+    "prompt_template": "Use short checklist items.",
+    "created_at": "2026-01-01T00:00:00.000123Z",
+    "updated_at": "2026-01-01T00:00:15.000123Z",
+    "creator": {
+      "uuid": "ca000000-0000-4000-8000-000000000001",
+      "full_name": "Synthetic author"
+    },
+    "docs": [
+      {
+        "uuid": "cd000000-0000-4000-8000-000000000001",
+        "filename": "shift.txt",
+        "content": "Morning shift starts at 07:30.",
+        "created_at": "2026-01-01T00:00:01.000123Z"
+      }
+    ]
+  }
+]

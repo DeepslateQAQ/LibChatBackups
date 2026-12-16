@@ -1,0 +1,30 @@
+@PACKAGE_INIT@
+
+set_and_check(LibChatBackups_INCLUDE_DIR "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@")
+set_and_check(LibChatBackups_NATIVE_LIBRARY
+    "@PACKAGE_LCB_NATIVE_DESTINATION@/@LCB_NATIVE_NAME@")
+
+if(NOT TARGET LibChatBackups::lcb_native)
+    add_library(LibChatBackups::lcb_native @LCB_NATIVE_TYPE@ IMPORTED)
+    set_target_properties(LibChatBackups::lcb_native PROPERTIES
+        IMPORTED_LOCATION "${LibChatBackups_NATIVE_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${LibChatBackups_INCLUDE_DIR}")
+    if(NOT "@LCB_IMPLIB_NAME@" STREQUAL "")
+        set_and_check(LibChatBackups_IMPLIB
+            "@PACKAGE_CMAKE_INSTALL_LIBDIR@/@LCB_IMPLIB_NAME@")
+        set_property(TARGET LibChatBackups::lcb_native PROPERTY
+            IMPORTED_IMPLIB "${LibChatBackups_IMPLIB}")
+    elseif(UNIX AND NOT APPLE AND @LCB_USE_SHARED@)
+        # Cargo's cdylib has no SONAME. Don't embed the SDK path in DT_NEEDED.
+        set_property(TARGET LibChatBackups::lcb_native PROPERTY IMPORTED_NO_SONAME TRUE)
+    endif()
+endif()
+
+if(NOT TARGET LibChatBackups::lcb)
+    add_library(LibChatBackups::lcb INTERFACE IMPORTED)
+    set_target_properties(LibChatBackups::lcb PROPERTIES
+        INTERFACE_LINK_LIBRARIES LibChatBackups::lcb_native
+        INTERFACE_COMPILE_FEATURES cxx_std_17)
+endif()
+
+check_required_components(LibChatBackups)

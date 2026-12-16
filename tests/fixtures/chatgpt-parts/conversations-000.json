@@ -1,0 +1,243 @@
+[
+  {
+    "id": "gpt-trail",
+    "conversation_id": "gpt-trail",
+    "title": "Two trails",
+    "create_time": 1767225600.123456,
+    "update_time": 1767225640.25,
+    "current_node": "ridge-end",
+    "default_model_slug": "gpt-4o",
+    "is_archived": false,
+    "is_starred": true,
+    "mapping": {
+      "trail-root": {
+        "id": "trail-root",
+        "parent": null,
+        "children": [
+          "trail-q"
+        ],
+        "message": null
+      },
+      "trail-q": {
+        "id": "trail-q",
+        "parent": "trail-root",
+        "children": [
+          "river-answer",
+          "ridge-answer"
+        ],
+        "message": {
+          "id": "trail-q",
+          "author": {
+            "role": "user",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1767225600.123456,
+          "update_time": null,
+          "content": {
+            "content_type": "multimodal_text",
+            "parts": [
+              "Which trail starts here?",
+              {
+                "content_type": "image_asset_pointer",
+                "asset_pointer": "sediment://file_ae1201",
+                "size_bytes": 69,
+                "width": 1,
+                "height": 1
+              },
+              "Give one route."
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": false,
+          "weight": 1,
+          "metadata": {
+            "attachments": [
+              {
+                "id": "file_ae1201",
+                "name": "trail marker.png",
+                "size": 69,
+                "mime_type": "image/png",
+                "source": "library",
+                "library_file_id": "libfile_ae1201"
+              }
+            ]
+          },
+          "recipient": "all"
+        }
+      },
+      "ridge-answer": {
+        "id": "ridge-answer",
+        "parent": "trail-q",
+        "children": [
+          "ridge-follow"
+        ],
+        "message": {
+          "id": "ridge-answer",
+          "author": {
+            "role": "assistant",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1767225610.625,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Take the ridge path."
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1,
+          "metadata": {
+            "model_slug": "gpt-4o"
+          },
+          "recipient": "all"
+        }
+      },
+      "ridge-follow": {
+        "id": "ridge-follow",
+        "parent": "ridge-answer",
+        "children": [
+          "ridge-end"
+        ],
+        "message": {
+          "id": "ridge-follow",
+          "author": {
+            "role": "user",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1767225611.0,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Where does the ridge path end?"
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": false,
+          "weight": 1,
+          "metadata": {},
+          "recipient": "all"
+        }
+      },
+      "ridge-end": {
+        "id": "ridge-end",
+        "parent": "ridge-follow",
+        "children": [],
+        "message": {
+          "id": "ridge-end",
+          "author": {
+            "role": "assistant",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1767225612.5,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "At the summit."
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1,
+          "metadata": {
+            "model_slug": "gpt-4o"
+          },
+          "recipient": "all"
+        }
+      },
+      "river-answer": {
+        "id": "river-answer",
+        "parent": "trail-q",
+        "children": [
+          "river-follow"
+        ],
+        "message": {
+          "id": "river-answer",
+          "author": {
+            "role": "assistant",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1767225601.75,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Take the river path."
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1,
+          "metadata": {
+            "model_slug": "gpt-4o"
+          },
+          "recipient": "all"
+        }
+      },
+      "river-follow": {
+        "id": "river-follow",
+        "parent": "river-answer",
+        "children": [
+          "river-end"
+        ],
+        "message": {
+          "id": "river-follow",
+          "author": {
+            "role": "user",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1767225630.125,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "Where does the river path end?"
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": false,
+          "weight": 1,
+          "metadata": {},
+          "recipient": "all"
+        }
+      },
+      "river-end": {
+        "id": "river-end",
+        "parent": "river-follow",
+        "children": [],
+        "message": {
+          "id": "river-end",
+          "author": {
+            "role": "assistant",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1767225640.25,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "At the ferry."
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1,
+          "metadata": {
+            "model_slug": "gpt-4o"
+          },
+          "recipient": "all"
+        }
+      }
+    }
+  }
+]

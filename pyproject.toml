@@ -1,34 +1,38 @@
 [build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
 
 [project]
-name = "rikkelivo"
-version = "0.1.0"
-description = "Backup converter between RikkaHub, Kelivo and Cuplivo"
+name = "libchatbackups"
+version = "0.2.0"
+description = "Structured backup parse, edit, convert and write for AI chat clients"
 readme = "README.md"
-requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = [
-    "click>=8.1",
-    "rich>=13.0",
-    "questionary==2.1.1",
+requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
 ]
+
+[project.urls]
+Homepage = "https://github.com/DeepslateQAQ/LibChatBackups"
+Repository = "https://github.com/DeepslateQAQ/LibChatBackups"
+
+[project.scripts]
+lcb = "libchatbackups.cli:main"
+rikkelivo = "libchatbackups.cli:main"
 
 [dependency-groups]
 dev = [
     "pytest>=8.0",
-]
-build = [
-    "nuitka>=2.0",
-    "zstandard>=0.22",
+    "maturin>=1.7,<2.0",
 ]
 
-[project.scripts]
-rikkelivo = "rikkelivo.cli:entrypoint"
+[tool.maturin]
+manifest-path = "crates/lcb-python/Cargo.toml"
+python-source = "bindings/python"
+module-name = "libchatbackups._native"
 
-[tool.setuptools.packages.find]
-where = ["src"]
-
-[tool.setuptools.package-data]
-rikkelivo = ["schemas/**/*.json", "schemas/README.md"]
+[tool.pytest.ini_options]
+testpaths = ["tests", "bindings/python/tests"]
+addopts = "-p no:cacheprovider --import-mode=importlib"

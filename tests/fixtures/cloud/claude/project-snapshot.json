@@ -1,0 +1,55 @@
+{
+  "uuid": "cc000000-0000-4000-8000-000000000003",
+  "title": "Shift snapshot",
+  "project": {
+    "uuid": "cb000000-0000-4000-8000-000000000001",
+    "name": "Lantern room"
+  },
+  "created_at": "2026-01-01T00:00:30.000123Z",
+  "updated_at": "2026-01-01T00:00:33.000123Z",
+  "messages": [
+    {
+      "uuid": "ce000000-0000-4000-8000-000000000007",
+      "role": "user",
+      "created_at": "2026-01-01T00:00:30.000123Z",
+      "content": {
+        "authorAccountUuid": "ca000000-0000-4000-8000-000000000001",
+        "authorName": "Synthetic author",
+        "content": "When does the morning shift start?",
+        "id": "shift-q",
+        "role": "user",
+        "timestamp": "2026-01-01T00:00:30.000123Z"
+      }
+    },
+    {
+      "uuid": "ce000000-0000-4000-8000-000000000008",
+      "role": "assistant",
+      "created_at": "2026-01-01T00:00:32.000123Z",
+      "content": {
+        "id": "shift-a",
+        "role": "assistant",
+        "content": "At 07:30.",
+        "contentBlocks": [
+          {
+            "type": "tool_call",
+            "toolCall": {
+              "id": "shift-tool",
+              "type": "read",
+              "name": "shift_lookup",
+              "input": {
+                "path": "shift.txt"
+              },
+              "output": "Morning shift"
+            }
+          },
+          {
+            "type": "text",
+            "text": "At 07:30."
+          }
+        ],
+        "timestamp": "2026-01-01T00:00:32.000123Z",
+        "turnInputTokens": 22
+      }
+    }
+  ]
+}

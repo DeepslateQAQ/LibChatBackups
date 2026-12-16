@@ -1,0 +1,88 @@
+{
+  "rikkahub": {
+    "repo": "rikkahub/rikkahub",
+    "tag": "3.4.0",
+    "sha": "077924ae2cb4057fb8821e741bf5beb6970af5de",
+    "published_at": "2026-12-12T11:05:37Z",
+    "prerelease": false,
+    "schemas": {
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/24.json": "13864331abda7a7bc15aefeb672672ce23ec864ec5c6363291580883f5b051b1",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/25.json": "48059b2067d19861a62b3280bfa65810417a42c4f5e7389b4f6ddcb632491c35",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/26.json": "026513ab0bf6053272349df8d035e5eb147f71fee9bd7cd0be00b1c8b8d7e7fb",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/27.json": "1c1d6c0171ab50820aa739980e186bf9a4fe8d1697b7f0eb4ce3241878481670",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/28.json": "a5a8347f286b508f6a1cd14002b7c7c53697d37a23abf9ac6e794fd934bd6fe4",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/29.json": "7cb2273097df85d6fdc2c2d0015f01e48de02d22a03cfebf7dc6e5477c9c0ca9",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/30.json": "01302c835d04222d593acac53b087d8a8b1c0840421cb14d927936f5f2dd4a55",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/31.json": "265b8e3d56d25a0e1f145063e591465f853c0af6570702f1e1e59e3f7887e246",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/32.json": "8121c4d518033df3a0dfc41fca3651c570b71d52470eb1cb3583119689d6aa29",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/33.json": "769e2c5ef6254c74796fd46335bf01759ef042f5da4266874def55c24c69de2c",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/34.json": "1c0654f9770280656ae4ccfaf3accca9c7551755742db286dbca202ffb595257",
+      "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/35.json": "df8460faa6de71afe700a28877f9bb20c326e1ba8148f22a6c39b9b91ccc3d3a"
+    },
+    "sources": {
+      "app/src/main/java/me/rerere/rikkahub/data/db/AppDatabase.kt": "a9f15ce655e4072a63d34835885837c4a45f1a1fd9f774c5f3604f0063baf59f",
+      "app/src/main/java/me/rerere/rikkahub/data/sync/BackupManager.kt": "e6027fa39c4d3d04eccfa95e8b06bcfa2bd12605786a7b0345df347a4128516e",
+      "app/src/main/java/me/rerere/rikkahub/data/sync/DatabaseBackup.kt": "f3600e804e2a573005e346d3f2a157d84345b0217d91b2cc4d85ff959ac5f436",
+      "app/src/main/java/me/rerere/rikkahub/data/sync/PendingRestore.kt": "b662cee0844f11de0811dce4254aa47211084ae871f9e6987a4206d37a6c8a35"
+    }
+  },
+  "kelivo": {
+    "repo": "Chevey339/kelivo",
+    "tag": "v1.3.9",
+    "sha": "c6ebb3942debe8c043b79cd4b8720d718d47d087",
+    "published_at": "2026-12-07T03:10:07Z",
+    "prerelease": false,
+    "schemas": {
+      "drift_schemas/app_database/drift_schema_v1.json": "f0df6c02d0d73fe1a8d08ef03145b68ff023437887b6e78d2b881e10fbe71804",
+      "drift_schemas/app_database/drift_schema_v2.json": "1a18f0c7f7bc35bec5e16da470cc66b5606b527490d4b683524ad2829a61ea83",
+      "drift_schemas/app_database/drift_schema_v3.json": "7a658e77f5e919f965a79197d5b73a1b3a131a1af6d3dea2683de09706761392",
+      "drift_schemas/app_database/drift_schema_v5.json": "1873be4badbaa8649cab11d10c07b2cfca9b9a9a144317f82830965ce6edc05e",
+      "drift_schemas/app_database/drift_schema_v6.json": "f65cec796186d2a8201da5ed97ab1b3867bb3b175e108d7ad26bd56e6950ddad",
+      "drift_schemas/app_database/drift_schema_v7.json": "b01e0347853cf40fdf723717a28792be9309b3d9938862086d4bf8736b671f65",
+      "drift_schemas/app_database/drift_schema_v8.json": "a9d5b1032f70722899abbdd9644d0676edc1553636c76ccb687d865d40bc750c",
+      "drift_schemas/app_database/drift_schema_v9.json": "8bdbc97eddc3b8d15a90d83ac0385e5461d2159323c5864c09c534875bd7cba5"
+    },
+    "sources": {
+      "lib/core/database/app_database.dart": "e1924493d1d56d787b7c26cf088a761f329583e4b53a4c3dd93c27bbc3f0e3b2",
+      "lib/core/database/backup_content_filter.dart": "8e197149bfae2a529d1d8eb80a7656401429b385b90f9e71e97390890f4db392",
+      "lib/core/database/backup_portability.dart": "dc3f2456a9ea581958aeda35722f2e460ff3076d5dd8c8f35412bebf4d285a7b",
+      "lib/core/database/business_data.dart": "1f0cb1842836ebce576aff6132d997f82bb6abfa20310906ec3cb48459ef26a1",
+      "lib/core/database/schema_migrations.dart": "07f09bb369637593926c138ceee067de47be12b48eeda54e4ed88943e84f9e6f",
+      "lib/core/services/backup/backup_encryption.dart": "babb5e8356f64a631a6d933ac2a8f2b44c26d4b7383cbab4d787509db1f5f5d7",
+      "lib/core/services/backup/backup_settings_validator.dart": "131b855c0f90cac4411f7fe97f015eae9f2a41adce9fabfab9947bf3045dda45",
+      "lib/core/services/backup/data_sync.dart": "81a4f5f81ba6ac1e99ec6c98a94f900c82d4190dbd95fbcb8ba640b939e808b3",
+      "lib/core/services/backup/legacy_chat_json.dart": "677ec15bc43bbf88d3e17a5f901d3342862cba689a694555a8bfd64aff2e4b0c",
+      "lib/core/services/backup/legacy_chat_records.dart": "c83d2195b5fd3fe935809e6e22171841504d6067baf65cf1c6289d561ffdf7cf",
+      "lib/core/services/backup/restore_bundle_staging.dart": "2f3f789a0b7fb4f5b42d540eb5bdc1e254d9f1070c6d30b421ce734e7e7b8986"
+    }
+  },
+  "cuplivo": {
+    "repo": "cuplivo/cuplivo",
+    "tag": "v6.0.0",
+    "sha": "d12dc87ea2ecdf569bc81198ad07a933d18075ac",
+    "published_at": "2026-12-12T15:47:19Z",
+    "prerelease": true,
+    "schemas": {
+      "drift_schemas/app_database/drift_schema_v1.json": "f0df6c02d0d73fe1a8d08ef03145b68ff023437887b6e78d2b881e10fbe71804",
+      "drift_schemas/app_database/drift_schema_v2.json": "1a18f0c7f7bc35bec5e16da470cc66b5606b527490d4b683524ad2829a61ea83",
+      "drift_schemas/app_database/drift_schema_v3.json": "7a658e77f5e919f965a79197d5b73a1b3a131a1af6d3dea2683de09706761392",
+      "drift_schemas/app_database/drift_schema_v5.json": "3882b689eac27ac91d1b46306d6e0709a296437750c41a0dea3c24d852062820",
+      "drift_schemas/app_database/drift_schema_v6.json": "af13b37bca75fd74b071a3101673f8d4c24cd6605bee51c5d42d18a02c7f2610",
+      "drift_schemas/app_database/drift_schema_v7.json": "d9681094ad736f9383ad258eb9410a05deaf051c360b21d96c5c9ba98574501e",
+      "drift_schemas/app_database/drift_schema_v8.json": "9f1de6a03518718e14e6a6e23226757640062d9009ed526ee7a9ed5f3e7bd7c3"
+    },
+    "sources": {
+      "lib/core/database/app_database.dart": "1efbff9e7ccf94918341681189a13d92b567f50b226c9935b71a2e1a7ef46904",
+      "lib/core/database/backup_content_filter.dart": "05b2155924c159a6ded117b401430b0a29c52fef2c9939e2de9f492eed5fe041",
+      "lib/core/database/backup_portability.dart": "bb9e45ee939102cba8985674e2c5fca535a703ce007a67102d9e2343adfd7a0c",
+      "lib/core/database/business_data.dart": "88cb7fd437f2a59dc51160e9b58f5c2ac69106edf5fe6684b8d01bee59d9c357",
+      "lib/core/database/kelivo_vocabulary.dart": "fe23bea45886eec36858aa8db451915b50603ee0698069cd85d1b405779f7bd5",
+      "lib/core/database/schema_migrations.dart": "07f09bb369637593926c138ceee067de47be12b48eeda54e4ed88943e84f9e6f",
+      "lib/core/services/backup/backup_archive_format.dart": "e3c38348d30687ba67f258f92ccb8b8ee28db05c1781f1eb7aa71a85b59293c8",
+      "lib/core/services/backup/backup_encryption.dart": "7fc4212c8a3e12b3d4f18db8faaca60e0e0a2cbb79816aa2537c4c7844c6e61a",
+      "lib/core/services/backup/backup_settings_validator.dart": "717bc834847c8e345cbe7e079fd8758ba02ca086ed1efe6cab3337b53b9b8a22",
+      "lib/core/services/backup/data_sync.dart": "8a0b33bbd7b524422528e4f38995c2d371929c289ec7c1326e87ec347c94b137",
+      "lib/core/services/backup/restore_bundle_staging.dart": "47f0190de4704d1c0bc6fa7c48e718f8b7a6f60e5d904d7800aa97ee884887cb"
+    }
+  }
+}

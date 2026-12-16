@@ -1,22 +1,56 @@
-"""Atomic publication: alias protection, force, races and cleanup."""
+"""Publication protection observable from the CLI: source aliases, force,
+existing destinations and cleanup.  Writer fault injection and publish races
+live in the Rust storage tests, not here.
+"""
 
 from __future__ import annotations
 
-import errno
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
 
 from backup_fixtures import make_backup, read_observables
 
-from rikkelivo import archive, cli, convert
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.fixture()
-def runner() -> CliRunner:
-    return CliRunner()
+def _binary() -> Path:
+    """Resolve ``lcb`` without ever falling back to a PATH binary."""
+    override = os.environ.get("LCB_BINARY")
+    if override:
+        candidate = Path(override)
+        if candidate.is_file():
+            return candidate
+        pytest.skip(f"LCB_BINARY is set to {candidate}, but it is missing")
+    suffix = ".exe" if os.name == "nt" else ""
+    for profile in ("release", "debug"):
+        candidate = _REPO_ROOT / "target" / profile / f"lcb{suffix}"
+        if candidate.is_file():
+            return candidate
+    pytest.skip(
+        "lcb was not found under target/release or target/debug; "
+        "build it with `cargo build -p lcb-cli --bins` or set LCB_BINARY")
+
+
+@pytest.fixture(scope="session")
+def lcb() -> Path:
+    return _binary()
+
+
+def _run(lcb: Path, args, *, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(lcb), *(str(arg) for arg in args)],
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        env={**os.environ, "TERM": "dumb"},
+    )
 
 
 def _source(tmp_path: Path) -> Path:
@@ -24,160 +58,101 @@ def _source(tmp_path: Path) -> Path:
                        version=1)
 
 
-def _plan(source: Path, app: str = "rikkahub", legacy: bool = False):
-    return convert.prepare_conversion(
-        source, convert.target_profile(app, legacy=legacy))  # type: ignore[arg-type]
-
-
-def _invoke(runner: CliRunner, args):
-    return runner.invoke(cli.main, args, catch_exceptions=False)
-
-
 # ---------------------------------------------------------------------------
 # Source aliases
 # ---------------------------------------------------------------------------
 
-def test_output_cannot_replace_source_with_force(runner, tmp_path):
+def test_output_cannot_replace_source_with_force(lcb, tmp_path):
     source = _source(tmp_path)
     original = source.read_bytes()
-    result = _invoke(runner, [str(source), "--to", "kelivo",
-                              "-o", str(source), "--force"])
-    assert result.exit_code == 1
+    result = _run(lcb, [source, "--to", "kelivo", "-o", source, "--force"])
+    assert result.returncode == 1
+    assert "output.protected" in result.stderr
     assert source.read_bytes() == original
 
 
-def test_output_symlink_to_source_is_rejected(runner, tmp_path):
+def test_output_symlink_to_source_is_rejected(lcb, tmp_path):
     source = _source(tmp_path)
     link = tmp_path / "link.zip"
-    link.symlink_to(source)
-    result = _invoke(runner, [str(source), "--to", "kelivo",
-                              "-o", str(link), "--force"])
-    assert result.exit_code == 1
+    try:
+        link.symlink_to(source)
+    except OSError as error:  # Windows without symlink privileges.
+        pytest.skip(f"symlinks unavailable: {error}")
+    original = source.read_bytes()
+    result = _run(lcb, [source, "--to", "kelivo", "-o", link, "--force"])
+    assert result.returncode == 1
+    assert "output.protected" in result.stderr
     assert link.is_symlink()
+    assert source.read_bytes() == original
 
 
-def test_output_hardlink_to_source_is_rejected(runner, tmp_path):
+def test_output_hardlink_to_source_is_rejected(lcb, tmp_path):
     source = _source(tmp_path)
     link = tmp_path / "hard.zip"
     os.link(source, link)
     assert link.stat().st_ino == source.stat().st_ino
-    result = _invoke(runner, [str(source), "--to", "kelivo",
-                              "-o", str(link), "--force"])
-    assert result.exit_code == 1
+    original = source.read_bytes()
+    result = _run(lcb, [source, "--to", "kelivo", "-o", link, "--force"])
+    assert result.returncode == 1
+    assert "output.protected" in result.stderr
     assert link.stat().st_ino == source.stat().st_ino
+    assert source.read_bytes() == original
 
 
 # ---------------------------------------------------------------------------
 # Existing outputs and force
 # ---------------------------------------------------------------------------
 
-def test_existing_output_without_force_is_usage_error(runner, tmp_path):
+def test_existing_output_without_force_is_usage_error(lcb, tmp_path):
     source = _source(tmp_path)
     output = tmp_path / "out.zip"
     output.write_bytes(b"existing")
-    result = _invoke(runner, [str(source), "--to", "kelivo",
-                              "-o", str(output)])
-    assert result.exit_code == 2
+    result = _run(lcb, [source, "--to", "kelivo", "-o", output])
+    assert result.returncode == 2
+    assert "已存在" in result.stderr
     assert output.read_bytes() == b"existing"
 
 
-def test_force_replaces_existing_output(runner, tmp_path):
+def test_force_replaces_existing_output(lcb, tmp_path):
     source = _source(tmp_path)
+    original = source.read_bytes()
     output = tmp_path / "out.zip"
     output.write_bytes(b"existing")
-    result = _invoke(runner, [str(source), "--to", "kelivo",
-                              "-o", str(output), "--force"])
-    assert result.exit_code == 0
+    result = _run(lcb, [source, "--to", "kelivo", "-o", output, "--force"])
+    assert result.returncode == 0
     assert output.read_bytes() != b"existing"
+    assert "仅替换" in result.stderr
+    assert source.read_bytes() == original
     assert read_observables(output)["conversations"] == 2
 
 
-def test_direct_writer_rejects_existing_output(tmp_path):
-    source = _source(tmp_path)
-    output = tmp_path / "out.zip"
-    output.write_bytes(b"existing")
-    with _plan(source) as plan:
-        with pytest.raises(archive.ArchiveError, match="已存在"):
-            convert.write_conversion(plan, output)
-    assert output.read_bytes() == b"existing"
-
-
 # ---------------------------------------------------------------------------
-# Failure isolation
+# Destination shape and cleanup
 # ---------------------------------------------------------------------------
 
-def test_writer_failure_preserves_existing_target(tmp_path):
+def test_missing_parent_directory_is_rejected(lcb, tmp_path):
     source = _source(tmp_path)
-    output = tmp_path / "out.zip"
-    output.write_bytes(b"keep-me")
-    with _plan(source) as plan:
-        original_write = plan.write
-
-        def failing(destination: Path) -> None:
-            destination.write_bytes(b"partial")
-            raise archive.ArchiveError("synthetic writer failure")
-
-        plan.write = failing
-        with pytest.raises(archive.ArchiveError, match="synthetic"):
-            convert.write_conversion(plan, output, force=True)
-    assert output.read_bytes() == b"keep-me"
-    assert not list(tmp_path.glob(".rikkelivo-*.tmp"))
-
-
-def test_race_before_publish_does_not_overwrite(tmp_path):
-    source = _source(tmp_path)
-    output = tmp_path / "out.zip"
-    with _plan(source) as plan:
-        original_write = plan.write
-
-        def racing(destination: Path) -> None:
-            original_write(destination)
-            output.write_bytes(b"racer")
-
-        plan.write = racing
-        with pytest.raises(archive.ArchiveError, match="发布前出现"):
-            convert.write_conversion(plan, output)
-    assert output.read_bytes() == b"racer"
-    assert not list(tmp_path.glob(".rikkelivo-*.tmp"))
-
-
-def test_unsupported_hardlink_fails_explicitly(tmp_path, monkeypatch):
-    source = _source(tmp_path)
-    output = tmp_path / "out.zip"
-
-    def no_link(*_args, **_kwargs):
-        raise OSError(errno.EOPNOTSUPP, "hardlinks unsupported")
-
-    monkeypatch.setattr(convert.os, "link", no_link)
-    with _plan(source) as plan:
-        with pytest.raises(archive.ArchiveError, match="hardlink"):
-            convert.write_conversion(plan, output)
+    output = tmp_path / "missing" / "out.zip"
+    result = _run(lcb, [source, "--to", "kelivo", "-o", output])
+    assert result.returncode == 2
+    assert "输出目录不存在" in result.stderr
     assert not output.exists()
-    assert not list(tmp_path.glob(".rikkelivo-*.tmp"))
 
 
-def test_missing_parent_directory_is_rejected(runner, tmp_path):
-    source = _source(tmp_path)
-    result = _invoke(runner, [str(source), "--to", "kelivo",
-                              "-o", str(tmp_path / "missing" / "out.zip")])
-    assert result.exit_code == 1
-    assert "目录" in result.stderr or "directory" in result.stderr.lower()
-
-
-def test_directory_output_is_rejected(runner, tmp_path):
+def test_directory_output_is_rejected(lcb, tmp_path):
     source = _source(tmp_path)
     output = tmp_path / "folder"
     output.mkdir()
-    result = _invoke(runner, [str(source), "--to", "kelivo",
-                              "-o", str(output)])
-    assert result.exit_code == 2
+    result = _run(lcb, [source, "--to", "kelivo", "-o", output])
+    assert result.returncode == 2
+    assert "目录" in result.stderr
     assert output.is_dir()
 
 
-def test_successful_publish_leaves_no_temporary_files(tmp_path):
+def test_successful_publish_leaves_no_temporary_files(lcb, tmp_path):
     source = _source(tmp_path)
     output = tmp_path / "out.zip"
-    with _plan(source) as plan:
-        convert.write_conversion(plan, output)
+    result = _run(lcb, [source, "--to", "kelivo", "-o", output])
+    assert result.returncode == 0
     assert output.exists()
-    assert not list(tmp_path.glob(".rikkelivo-*.tmp"))
+    assert not list(tmp_path.glob(".lcb-*.tmp"))

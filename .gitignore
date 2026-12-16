@@ -5,3 +5,14 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+target/
+node_modules/
+/bindings/node/web/pkg/
+/bindings/node/web/vendor/
+**/bin/Debug/
+**/bin/Release/
+**/obj/
+*.node
+*.so
+*.dylib
+*.dll

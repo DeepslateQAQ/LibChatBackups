@@ -1,0 +1,32 @@
+[
+  {
+    "file_id": "file_ae1201",
+    "id": {
+      "id": "libfile_ae1201"
+    },
+    "file_name": "trail marker.png",
+    "mime_type": "image/png",
+    "file_size_bytes": 69,
+    "library_file_category": "image",
+    "library_artifact_type": null,
+    "origination_thread_id": "gpt-trail",
+    "origination_message_id": "trail-q",
+    "image_gen_generation_id": null,
+    "created_at": "2026-01-01T00:00:12.500Z"
+  },
+  {
+    "file_id": "file-BC2402",
+    "id": {
+      "id": "libfile_BC2402"
+    },
+    "file_name": "蓝天.png",
+    "mime_type": "image/png",
+    "file_size_bytes": 69,
+    "library_file_category": "image",
+    "library_artifact_type": null,
+    "origination_thread_id": "gpt-sky",
+    "origination_message_id": "sky-q",
+    "image_gen_generation_id": null,
+    "created_at": "2026-01-01T00:00:12.500Z"
+  }
+]

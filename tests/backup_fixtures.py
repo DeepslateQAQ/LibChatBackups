@@ -5,19 +5,28 @@ wire shapes; they never call the converter's writers.  ``read_observables``
 opens a produced backup with plain ZIP/JSON/SQLite code and interprets the
 selection encoding according to the *consumer* format, so tests cannot pass by
 reusing the code under test.
+
+Run ``python tests/backup_fixtures.py --historical`` to regenerate the shared
+inputs. Their hand-authored expectations live in ``conformance/historical.json``.
+Use ``--output build/proof`` to generate the three modern client samples.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
-import shutil
 import sqlite3
+import tempfile
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from rikkelivo import model, schema
+_TESTS = Path(__file__).resolve().parent
+_SCHEMAS = _TESTS.parent / "schemas"
+_PROFILES = json.loads((_TESTS / "conformance" / "historical-profiles.json")
+                       .read_text(encoding="utf-8"))
 
 CONV1 = "11111111-1111-4111-8111-111111111111"
 CONV2 = "22222222-2222-4222-8222-222222222222"
@@ -84,6 +93,35 @@ def make_backup(path: Path, *, app: str, kind: str, version: int,
                             settings_only=settings_only, rich=rich,
                             variant=variant)
     raise ValueError(f"unknown fixture kind: {kind}")
+
+
+def _write_member(zf: zipfile.ZipFile, name: str, data: str | bytes) -> None:
+    # ZipInfo defaults to 1980-01-01. Never inherit a temporary file's mtime.
+    info = zipfile.ZipInfo(name)
+    info.create_system = 3
+    zf.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+
+
+def _room_schema(con: sqlite3.Connection, version: int) -> None:
+    path = _SCHEMAS / "rikkahub" / f"room_{version}.json"
+    room = json.loads(path.read_text(encoding="utf-8"))["database"]
+    if room["version"] != version:
+        raise ValueError(f"wrong Room snapshot in {path}")
+    for entity in room["entities"]:
+        for item in (entity, *entity.get("indices", [])):
+            con.execute(item["createSql"].replace("${TABLE_NAME}", entity["tableName"]))
+    for statement in room["setupQueries"]:
+        con.execute(statement)
+    con.execute(f"PRAGMA user_version = {version:d}")
+
+
+def _drift_schema(con: sqlite3.Connection, directory: str, version: int) -> None:
+    path = _SCHEMAS / directory / f"drift_{version}.json"
+    snapshot = json.loads(path.read_text(encoding="utf-8"))
+    for entity in snapshot["fixed_sql"]:
+        sql, = (entry["sql"] for entry in entity["sql"] if entry["dialect"] == "sqlite")
+        con.execute(sql)
+    con.execute(f"PRAGMA user_version = {version:d}")
 
 
 # ---------------------------------------------------------------------------
@@ -239,30 +277,22 @@ def _rh_settings(app: str) -> dict[str, Any]:
 
 def _make_rh(path: Path, *, app: str, version: int, settings_only: bool,
              rich: bool, variant: str | None) -> Path:
-    root = path.parent / f".{path.stem}-rh"
-    if root.exists():
-        shutil.rmtree(root)
-    root.mkdir(parents=True)
-    db = root / "rikka_hub.db"
     settings = _rh_settings(app)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("settings.json", json.dumps(
-            settings, ensure_ascii=False, indent=1))
+        _write_member(zf, "settings.json", json.dumps(settings, ensure_ascii=False, indent=1))
         if not settings_only:
-            schema.create_room_database(db, version)
-            con = sqlite3.connect(db)
-            try:
-                _fill_rh(con, version, rich=rich, variant=variant)
-                con.commit()
-            finally:
-                con.close()
-            zf.write(db, "rikka_hub.db")
-            zf.writestr("upload/fixture.png", b"fixture-image")
-            zf.writestr("upload/note.txt", b"fixture-note")
+            with tempfile.TemporaryDirectory() as td:
+                db = Path(td) / "rikka_hub.db"
+                with closing(sqlite3.connect(db)) as con, con:
+                    con.execute("PRAGMA foreign_keys = ON")
+                    _room_schema(con, version)
+                    _fill_rh(con, version, rich=rich, variant=variant)
+                _write_member(zf, "rikka_hub.db", db.read_bytes())
+            _write_member(zf, "upload/fixture.png", b"fixture-image")
+            _write_member(zf, "upload/note.txt", b"fixture-note")
             if rich and version >= 26:
-                zf.writestr("media_creation/fixture.png", b"media")
-        zf.writestr("skills/fixture-skill/SKILL.md", b"# Fixture skill\n")
-    shutil.rmtree(root)
+                _write_member(zf, "media_creation/fixture.png", b"media")
+        _write_member(zf, "skills/fixture-skill/SKILL.md", b"# Fixture skill\n")
     return path
 
 
@@ -274,36 +304,22 @@ def _fill_rh(con: sqlite3.Connection, version: int, *, rich: bool,
         missing_file=variant == "missing-file",
         missing_time=variant == "missing-time",
         epoch_zero=variant == "epoch-zero")
-    room = schema.load_room(version)
-    conv_columns = [field.column for field in room.tables[
-        "ConversationEntity"].fields]
-    conversations = [
-        {CONV1: (CONV1, ASSISTANT, "Conversation one", "[]", 1000, 5000,
-                 "[]", 0, "", "[]", "[]", "", "",
-                 json.dumps({"chatModelId": MODEL})),
-         CONV2: (CONV2, ASSISTANT, "Conversation two", "[]", 6000, 9000,
-                 "[]", 1, "", "[]", "[]", "", "", "{}"),
-         }[key]
-        for key in (CONV1, CONV2)
-    ]
-    for values in conversations:
-        mapping = dict(zip(("id", "assistant_id", "title", "nodes", "create_at",
-                            "update_at", "suggestions", "is_pinned",
-                            "custom_system_prompt", "mode_injection_ids",
-                            "lorebook_ids", "workspace_cwd", "folder_id",
-                            "config"), values))
-        con.execute(
-            "INSERT INTO ConversationEntity ({}) VALUES ({})".format(
-                ", ".join(f'"{column}"' for column in conv_columns),
-                ", ".join("?" for _ in conv_columns)),
-            [mapping.get(column) for column in conv_columns])
+    for conv_id, title, created, updated, pinned, config, preview in (
+        (CONV1, "Conversation one", 1000, 5000, 0, {"chatModelId": MODEL},
+         "question" if variant == "checkpoint" else ANSWER_V2),
+        (CONV2, "Conversation two", 6000, 9000, 1, {}, "second answer"),
+    ):
+        _insert_row(con, "ConversationEntity", {
+            "id": conv_id, "assistant_id": ASSISTANT, "title": title,
+            "nodes": "[]", "create_at": created, "update_at": updated,
+            "is_pinned": pinned, "config": json.dumps(config), "preview": preview,
+        })
     node_user1 = [messages[0]]
-    node1_messages = [messages[1], messages[2], messages[3]]
     node_user2 = [messages[4]]
     node2_messages = [messages[5]]
     nodes = [
         (NODE_USER1, CONV1, 0, node_user1, 0),
-        (NODE1, CONV1, 1, node1_messages, 1),
+        (NODE1, CONV1, 1, revisions, 1),
         (NODE_USER2, CONV2, 0, node_user2, 0),
         (NODE2, CONV2, 1, node2_messages, 0),
     ]
@@ -348,13 +364,16 @@ def _fill_rh(con: sqlite3.Connection, version: int, *, rich: bool,
         "tool_approvals": "{}",
         "shell_compatibility_mode": 0,
     }
-    workspace_columns = [field.column for field in room.tables[
-        "workspaces"].fields]
-    con.execute(
-        "INSERT INTO workspaces ({}) VALUES ({})".format(
-            ", ".join(f'"{c}"' for c in workspace_columns),
-            ", ".join("?" for _ in workspace_columns)),
-        [workspace_values.get(c) for c in workspace_columns])
+    if variant == "ssh":
+        workspace_values.update({
+            "id": "12121212-1212-4212-8212-121212121212",
+            "type": "SSH", "shell_status": "DISABLED",
+            "ssh_config": json.dumps({
+                "host": "fixture.invalid", "port": 22, "username": "fixture",
+                "authType": "PASSWORD", "remoteDir": "/srv/fixture",
+            }),
+        })
+    _insert_row(con, "workspaces", workspace_values)
     if version >= 26:
         con.execute(
             "INSERT INTO media_creation_session (id,title,draft,create_at,update_at)"
@@ -574,7 +593,18 @@ def _kelivo_settings(app: str, *, rich: bool = True,
     return settings
 
 
-def _kelivo_messages(*, group: bool = False) -> list[dict[str, Any]]:
+def _add_group_roster(settings: dict[str, Any]) -> None:
+    assistants = json.loads(settings["assistants_v1"])
+    assistants.append({**assistants[0], "id": "assistant-2", "name": "Second assistant"})
+    settings["assistants_v1"] = json.dumps(assistants)
+    settings["group_chats_v1"] = json.dumps([{
+        "v": 1, "id": "group-1", "name": "Fixture Group", "avatar": None,
+        "memberIds": [KASSISTANT, "assistant-2"], "maxSpeakerTurns": 3,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T10:00:10.000Z",
+    }])
+
+
+def _kelivo_messages(*, variant: str | None) -> list[dict[str, Any]]:
     def message(message_id: str, role: str, text: str, order: int,
                 group_id: str, version: int, **extra: Any) -> dict[str, Any]:
         base = {
@@ -625,7 +655,16 @@ def _kelivo_messages(*, group: bool = False) -> list[dict[str, Any]]:
                     "uri": "kelivo-file:///upload/note.txt",
                     "name": "note.txt", "mime": "text/plain"}))]),
     ]
-    if group:
+    if variant == "roster":
+        # Separate logical turns, even when the same group member speaks twice.
+        messages[-1]["sender_id"] = KASSISTANT
+        messages.extend([
+            message("k-followup", "assistant", "one more point", 6,
+                    "g-followup", 0, sender_id=KASSISTANT),
+            message("k-reply", "assistant", "another view", 7,
+                    "g-reply", 0, sender_id="assistant-2"),
+        ])
+    elif variant == "group":
         messages[2]["subgroup_id"] = "sub-1"
         messages[2]["sender_id"] = KASSISTANT
     return messages
@@ -650,21 +689,22 @@ def _insert_row(con: sqlite3.Connection, table: str,
         [values[column] for column in used])
 
 
-def _fill_kelivo(con: sqlite3.Connection, app: str, *, rich: bool,
-                 variant: str | None) -> None:
-    group = variant == "group"
+def _fill_kelivo(con: sqlite3.Connection, settings: dict[str, Any], *, rich: bool,
+                 variant: str | None, modern: bool) -> None:
+    roster = variant == "roster"
     now = 1_700_000_000_000_000
     conversations = [
         (KCONV1, "Conversation one", now, now + 10, 0, KASSISTANT,
-         {"truncate": 1, "truncate-empty": 2}.get(variant, -1),
+         {"truncate": 1, "truncate-empty": 2}.get(variant or "", -1),
          json.dumps({KGROUP1: 2}), None, 0, "[]", None, -1,
          KPROVIDER, "gpt-x",
          json.dumps({"workspace.id": "workspace-1",
                      "skills.ids": ["fixture-skill"],
                      "prompt.system": "conversation prompt"})
          if rich else "{}"),
-        (KCONV2, "Conversation two", now + 20, now + 30, 1, KASSISTANT, -1,
-         "{}", None, 0, "[]", None, -1, None, None, "{}"),
+        (KCONV2, "Conversation two", now + 20, now + 30, 1,
+         None if roster else KASSISTANT, -1, "{}", None, 0, "[]", None, -1,
+         None, None, json.dumps({"groupChat.id": "group-1"}) if roster else "{}"),
     ]
     conversation_columns = (
         "id", "title", "created_at", "updated_at", "is_pinned",
@@ -676,7 +716,7 @@ def _fill_kelivo(con: sqlite3.Connection, app: str, *, rich: bool,
     for conversation in conversations:
         _insert_row(con, "conversation_rows",
                     dict(zip(conversation_columns, conversation)))
-    for message in _kelivo_messages(group=group):
+    for message in _kelivo_messages(variant=variant):
         parts = message.pop("_parts")
         conversation_id = KCONV1 if message["id"] in (
             KMSG_USER1, KMSG_A0, KMSG_A2, KMSG_A5) else KCONV2
@@ -705,61 +745,47 @@ def _fill_kelivo(con: sqlite3.Connection, app: str, *, rich: bool,
             " VALUES (?,?,?,?,?,?,?)",
             (KCONV1, KMSG_A2, 10, "fixture_unknown", "opaque", now, now))
     if rich:
-        con.execute(
-            "INSERT INTO assistant_rows (id,sort_order,payload,updated_at)"
-            " VALUES (?,?,?,?)",
-            (KASSISTANT, 0, json.dumps(
-                {"id": KASSISTANT, "name": "Fixture Assistant",
-                 "chatModelProvider": KPROVIDER, "chatModelId": "gpt-x",
-                 "enableMemory": True}, ensure_ascii=False), now))
-        provider = {
-            "id": KPROVIDER, "enabled": True, "name": "Fixture Provider",
-            "apiKey": "fixture-key",
-            "baseUrl": "https://api.example.com/v1",
-            "providerType": "openai", "models": ["gpt-x"],
-            "modelOverrides": {"gpt-x": {"name": "Fixture Model",
-                                        "type": "chat", "input": ["text"],
-                                        "output": ["text"],
-                                        "abilities": ["tool"]}},
-            "customHeaders": [], "customBody": [],
-        }
+        entities = {"assistants_v1": "assistant_rows"}
+        if modern:
+            entities.update({
+                "mcp_servers_v1": "mcp_server_rows",
+                "instruction_injections_v1": "instruction_injection_rows",
+                "quick_phrases_v1": "quick_phrase_rows",
+                "assistant_tags_v1": "assistant_tag_rows",
+            })
+        for key, table in entities.items():
+            for index, item in enumerate(json.loads(settings[key])):
+                con.execute(
+                    f'INSERT INTO "{table}" (id,sort_order,payload,updated_at) '
+                    'VALUES (?,?,?,?)', (item["id"], index, json.dumps(item), now))
+        provider = json.loads(settings["provider_configs_v1"])[KPROVIDER]
         con.execute(
             "INSERT INTO provider_rows (provider_key,sort_order,payload,updated_at)"
-            " VALUES (?,?,?,?)",
-            (KPROVIDER, 0, json.dumps(provider, ensure_ascii=False), now))
-        if _has_table(con, "memory_entry_rows"):
+            " VALUES (?,?,?,?)", (KPROVIDER, 0, json.dumps(provider), now))
+
+        # Historical samples deliberately have a database-only memory in
+        # addition to the separate settings entries exercised by legacy tests.
+        memories = json.loads(settings["memory_entries_v1"]) if modern else [{
+            "id": "memory-1", "scope": "assistant", "assistantId": KASSISTANT,
+            "type": "identity", "status": "active", "content": "assistant identity",
+            "source": "manual", "relatedIds": [], "createdAt": now, "updatedAt": now + 1000,
+        }]
+        for index, item in enumerate(memories):
             con.execute(
-            "INSERT INTO memory_entry_rows (id,sort_order,scope,assistant_id,"
-            "type,status,content,content_normalized,entry_created_at,"
-            "entry_updated_at,payload,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            ("memory-1", 0, "assistant", KASSISTANT, "identity", "active",
-             "assistant identity", "assistant identity", now, now + 1000,
-             json.dumps({"id": "memory-1", "scope": "assistant",
-                         "assistantId": KASSISTANT, "type": "identity",
-                         "status": "active", "content": "assistant identity",
-                         "source": "manual", "relatedIds": [],
-                         "createdAt": now, "updatedAt": now + 1000}),
-             now))
+                "INSERT INTO memory_entry_rows (id,sort_order,scope,assistant_id,"
+                "type,status,content,content_normalized,entry_created_at,"
+                "entry_updated_at,payload,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (item["id"], index, item["scope"], item["assistantId"], item["type"],
+                 item["status"], item["content"], item["content"], item["createdAt"],
+                 item["updatedAt"], json.dumps(item), now))
         if _has_table(con, "extension_entity_rows"):
-            con.execute(
-            "INSERT INTO extension_entity_rows (kind,id,sort_order,owner_id,"
-            "payload,updated_at) VALUES (?,?,?,?,?,?)",
-            ("workspace", "workspace-1", 0, None, json.dumps({
-                "id": "workspace-1", "name": "Fixture Workspace",
-                "kind": "managed", "hostPath": None,
-                "shellNeedsApproval": True, "defaultCwd": "",
-                "disabledTools": [],
-                "createdAt": "2026-01-01T00:00:00.000Z",
-                "updatedAt": "2026-01-01T00:00:01.000Z",
-                "lastUsedAt": None}), now))
-            con.execute(
-            "INSERT INTO extension_entity_rows (kind,id,sort_order,owner_id,"
-            "payload,updated_at) VALUES (?,?,?,?,?,?)",
-            ("skill", "fixture-skill", 0, None, json.dumps({
-                "id": "fixture-skill", "enabled": True, "useCount": 0,
-                "source": "file",
-                "installedAt": "2026-01-01T00:00:00.000Z",
-                "updatedAt": "2026-01-01T00:00:01.000Z"}), now))
+            for key, kind in (("workspaces_v1", "workspace"), ("skills_v1", "skill"),
+                              ("group_chats_v1", "groupChat")):
+                for index, item in enumerate(json.loads(settings.get(key, "[]"))):
+                    con.execute(
+                        "INSERT INTO extension_entity_rows (kind,id,sort_order,"
+                        "owner_id,payload,updated_at) VALUES (?,?,?,?,?,?)",
+                        (kind, item["id"], index, None, json.dumps(item), now))
         con.execute(
             "INSERT INTO conversation_mcp_server_rows (conversation_id,"
             "server_id,ordinal) VALUES (?,?,?)", (KCONV1, "mcp-1", 0))
@@ -773,81 +799,69 @@ def _fill_kelivo(con: sqlite3.Connection, app: str, *, rich: bool,
 
 def _make_native(path: Path, *, app: str, version: int, schema_version: int,
                  settings_only: bool, rich: bool, variant: str | None) -> Path:
-    root = path.parent / f".{path.stem}-native"
-    if root.exists():
-        shutil.rmtree(root)
-    root.mkdir(parents=True)
+    profile = next((item for item in _PROFILES[app]
+                    if schema_version in item["versions"]), None)
+    if profile is None:
+        raise ValueError(f"no frozen Drift {schema_version} profile for {app}")
     settings = _kelivo_settings(app, rich=rich, variant=variant)
-    assets = {
+    if variant == "roster":
+        _add_group_roster(settings)
+    entries = {
+        "settings.json": json.dumps(settings, ensure_ascii=False,
+                                    separators=(",", ":")).encode(),
         "upload/note.txt": b"fixture-note",
         "upload/pic.png": b"fixture-image",
         "skills/fixture-skill/SKILL.md": b"# Fixture skill\n",
         "workspaces/workspace-1/files/notes.txt": b"workspace note",
     }
-    entries: dict[str, tuple[bytes, str]] = {}
-    db = root / "kelivo.db"
     include_chats = not settings_only
-    if include_chats:
-        schema.create_drift_database(db, schema_version)
-        con = sqlite3.connect(db)
-        try:
-            _fill_kelivo(con, app, rich=rich, variant=variant)
-            con.commit()
-        finally:
-            con.close()
-    settings_bytes = json.dumps(settings, ensure_ascii=False,
-                                separators=(",", ":")).encode()
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("settings.json", settings_bytes)
-        entries["settings.json"] = (settings_bytes,
-                                    hashlib.sha256(settings_bytes).hexdigest())
-        if include_chats:
-            data = db.read_bytes()
-            zf.writestr("database/kelivo.db", data)
-            entries["database/kelivo.db"] = (
-                data, hashlib.sha256(data).hexdigest())
-        for entry, data in assets.items():
-            zf.writestr(entry, data)
-            entries[entry] = (data, hashlib.sha256(data).hexdigest())
-    if root.exists():
-        shutil.rmtree(root)
-    scope = {category: True for category in model.SCOPE_CATEGORIES}
     manifest: dict[str, Any] = {
         "format": "kelivo-backup",
         "formatVersion": version,
         "payloadKind": "sqlite" if include_chats else "settings-only",
         "createdAtUtc": "2026-01-01T00:00:00.000000Z",
-        "appVersion": "1.3.1+80" if app == "kelivo" else "4.3.0+6",
+        "appVersion": profile["app_version"],
         "includeChats": include_chats,
         "includeFiles": True,
         "secretsIncluded": True,
-        "scope": scope,
     }
     if version >= 3:
-        manifest["minimumReadableFormatVersion"] = 3
+        manifest["minimumReadableFormatVersion"] = version
+        scope = dict.fromkeys(_PROFILES["scopes"][profile["scope"]], True)
+        scope["chats"] = include_chats
+        manifest["scope"] = scope
     if include_chats:
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "kelivo.db"
+            with closing(sqlite3.connect(db)) as con, con:
+                con.execute("PRAGMA foreign_keys = ON")
+                _drift_schema(con, profile["schema_dir"], schema_version)
+                _fill_kelivo(con, settings, rich=rich, variant=variant,
+                             modern=profile["scope"] == "creations")
+                conversations = con.execute("SELECT COUNT(*) FROM conversation_rows").fetchone()[0]
+                messages = con.execute("SELECT COUNT(*) FROM message_rows").fetchone()[0]
+            entries["database/kelivo.db"] = db.read_bytes()
         manifest["database"] = {
             "entry": "database/kelivo.db",
             "schemaVersion": schema_version,
-            "minimumReadableSchemaVersion": 2,
-            "conversationCount": 2,
-            "messageCount": 6,
+            "minimumReadableSchemaVersion": min(schema_version, 2),
+            "conversationCount": conversations,
+            "messageCount": messages,
         }
     manifest["entries"] = {
-        name: {"bytes": len(data), "sha256": digest}
-        for name, (data, digest) in entries.items()
+        name: {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        for name, data in entries.items()
     }
     manifest["businessEntityRowIds"] = {
-        "assistants_v1": [KASSISTANT],
-        "mcp_servers_v1": ["mcp-1"],
-        "quick_phrases_v1": ["phrase-1"],
-        "assistant_tags_v1": ["tag-1"],
-        "memory_entries_v1": ["memory-1"] if rich else [],
-        "workspaces_v1": ["workspace-1"],
-        "skills_v1": ["fixture-skill"],
+        key: [item["id"] for item in json.loads(settings[key])]
+        for key in ("assistants_v1", "mcp_servers_v1", "quick_phrases_v1",
+                    "assistant_tags_v1", "instruction_injections_v1", "memory_entries_v1",
+                    "workspaces_v1", "skills_v1", "group_chats_v1") if key in settings
     }
-    with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in entries.items():
+            _write_member(zf, name, data)
+        _write_member(zf, "manifest.json", json.dumps(manifest, ensure_ascii=False))
     return path
 
 
@@ -951,8 +965,7 @@ def _make_json(path: Path, *, app: str, version: int, settings_only: bool,
                rich: bool, variant: str | None) -> Path:
     settings = _kelivo_settings(app, rich=rich)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("settings.json", json.dumps(
-            settings, ensure_ascii=False, indent=1))
+        _write_member(zf, "settings.json", json.dumps(settings, ensure_ascii=False, indent=1))
         if not settings_only:
             group = variant == "group"
             conversations = _legacy_conversations(
@@ -988,10 +1001,9 @@ def _make_json(path: Path, *, app: str, version: int, settings_only: bool,
                     "sortOrder": 1,
                 }] if group else [],
             }
-            zf.writestr("chats.json", json.dumps(
-                document, ensure_ascii=False, indent=1))
-            zf.writestr("upload/pic.png", b"fixture-image")
-            zf.writestr("upload/note.txt", b"fixture-note")
+            _write_member(zf, "chats.json", json.dumps(document, ensure_ascii=False, indent=1))
+            _write_member(zf, "upload/pic.png", b"fixture-image")
+            _write_member(zf, "upload/note.txt", b"fixture-note")
     return path
 
 
@@ -999,8 +1011,7 @@ def _make_jsonl(path: Path, *, app: str, version: int, settings_only: bool,
                 rich: bool, variant: str | None) -> Path:
     settings = _kelivo_settings(app, rich=rich)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("settings.json", json.dumps(
-            settings, ensure_ascii=False, indent=1))
+        _write_member(zf, "settings.json", json.dumps(settings, ensure_ascii=False, indent=1))
         if not settings_only:
             conversations = _legacy_conversations(
                 app, 2, rich=rich, variant=variant)
@@ -1033,10 +1044,10 @@ def _make_jsonl(path: Path, *, app: str, version: int, settings_only: bool,
                     "groupChatId": "group-1", "memberKey": KASSISTANT,
                     "assistantId": KASSISTANT, "sortOrder": 0}],
             }
-            zf.writestr("chats_meta.json", json.dumps(meta, ensure_ascii=False))
-            zf.writestr("conversations.jsonl", "\n".join(conversation_lines))
-            zf.writestr("messages.jsonl", "\n".join(message_lines))
-            zf.writestr("upload/pic.png", b"fixture-image")
+            _write_member(zf, "chats_meta.json", json.dumps(meta, ensure_ascii=False))
+            _write_member(zf, "conversations.jsonl", "\n".join(conversation_lines))
+            _write_member(zf, "messages.jsonl", "\n".join(message_lines))
+            _write_member(zf, "upload/pic.png", b"fixture-image")
     return path
 
 
@@ -1050,22 +1061,28 @@ def read_observables(path: Path) -> dict[str, Any]:
     with zipfile.ZipFile(path) as zf:
         names = set(zf.namelist())
         if "rikka_hub.db" in names:
-            return _observe_rh(path, zf)
-        if "manifest.json" in names:
-            return _observe_native(path, zf)
-        if "chats_meta.json" in names:
-            return _observe_jsonl(path, zf)
-        if "chats.json" in names:
-            return _observe_json(path, zf)
-        return {
-            "kind": "settings-only",
-            "database_present": False,
-            "conversations": 0,
-            "messages": 0,
-            "selected_text": None,
-            "manifest_ok": None,
-            "settings_present": "settings.json" in names,
+            result = _observe_rh(path, zf)
+        elif "manifest.json" in names:
+            result = _observe_native(path, zf)
+        elif "chats_meta.json" in names:
+            result = _observe_jsonl(path, zf)
+        elif "chats.json" in names:
+            result = _observe_json(path, zf)
+        else:
+            result = {
+                "kind": "settings-only",
+                "database_present": False,
+                "conversations": 0,
+                "messages": 0,
+                "selected_text": None,
+                "manifest_ok": None,
+                "settings_present": "settings.json" in names,
+            }
+        result["upload_sha256"] = {
+            name: hashlib.sha256(zf.read(name)).hexdigest()
+            for name in sorted(names) if name.startswith("upload/") and not name.endswith("/")
         }
+        return result
 
 
 def _text_of_parts(parts: Any) -> str | None:
@@ -1077,8 +1094,6 @@ def _text_of_parts(parts: Any) -> str | None:
 
 
 def _observe_rh(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
-    import tempfile
-
     with tempfile.TemporaryDirectory() as td:
         db_path = Path(td) / "db.sqlite"
         db_path.write_bytes(zf.read("rikka_hub.db"))
@@ -1086,6 +1101,11 @@ def _observe_rh(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
         con.row_factory = sqlite3.Row
         try:
             user_version = con.execute("PRAGMA user_version").fetchone()[0]
+            identity = con.execute(
+                "SELECT identity_hash FROM room_master_table WHERE id = 42").fetchone()
+            integrity_ok = con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            workspace_types = [row[0] for row in con.execute(
+                "SELECT type FROM workspaces ORDER BY id")] if user_version >= 32 else []
             conversations = con.execute(
                 "SELECT * FROM ConversationEntity ORDER BY create_at, id"
             ).fetchall()
@@ -1126,6 +1146,10 @@ def _observe_rh(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
         "kind": "rh-sqlite",
         "database_present": True,
         "schema_version": user_version,
+        "room_identity": identity[0] if identity else None,
+        "integrity_ok": integrity_ok,
+        "workspace_types": workspace_types,
+        "previews": [row["preview"] for row in conversations] if user_version >= 35 else [],
         "conversations": conversation_count,
         "messages": message_count,
         "selected_text": selected_text,
@@ -1141,8 +1165,6 @@ def _observe_rh(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
 
 
 def _observe_native(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
-    import tempfile
-
     manifest = json.loads(zf.read("manifest.json"))
     entries = manifest.get("entries", {})
     hashes_ok = True
@@ -1160,6 +1182,8 @@ def _observe_native(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
     result: dict[str, Any] = {
         "kind": "kelivo-archive",
         "format_version": manifest.get("formatVersion"),
+        "app_version": manifest.get("appVersion"),
+        "minimum_format_version": manifest.get("minimumReadableFormatVersion"),
         "payload_kind": manifest.get("payloadKind"),
         "database_present": "database/kelivo.db" in zf.namelist(),
         "manifest_ok": hashes_ok and not extras,
@@ -1176,6 +1200,7 @@ def _observe_native(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
             con.row_factory = sqlite3.Row
             try:
                 user_version = con.execute("PRAGMA user_version").fetchone()[0]
+                integrity_ok = con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
                 conversation_count = con.execute(
                     "SELECT COUNT(*) FROM conversation_rows").fetchone()[0]
                 message_count = con.execute(
@@ -1226,9 +1251,25 @@ def _observe_native(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
                 fk_ok = not con.execute("PRAGMA foreign_key_check").fetchall()
                 memory = con.execute(
                     "SELECT COUNT(*) FROM memory_entry_rows").fetchone()[0]
+                has_extensions = _has_table(con, "extension_entity_rows")
                 workspaces = con.execute(
                     "SELECT COUNT(*) FROM extension_entity_rows "
-                    "WHERE kind = 'workspace'").fetchone()[0]
+                    "WHERE kind = 'workspace'").fetchone()[0] if has_extensions else 0
+                group_rows = con.execute(
+                    "SELECT id, payload FROM extension_entity_rows WHERE kind = 'groupChat' "
+                    "ORDER BY sort_order").fetchall() if has_extensions else []
+                groups = [json.loads(row["payload"]) for row in group_rows]
+                speakers = []
+                group_bindings = []
+                if groups:
+                    for conversation in conversations:
+                        extras = json.loads(conversation["extras_json"])
+                        if "groupChat.id" in extras:
+                            group_bindings.append([conversation["id"], extras["groupChat.id"],
+                                                   conversation["assistant_id"]])
+                            speakers.extend(row[0] for row in con.execute(
+                                "SELECT sender_id FROM message_rows WHERE conversation_id = ? "
+                                "AND role = 'assistant' ORDER BY message_order", (conversation["id"],)))
             finally:
                 con.close()
             result.update({
@@ -1237,10 +1278,21 @@ def _observe_native(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
                 "messages": message_count,
                 "selected_text": selected_text,
                 "counts_match": counts_match,
+                "integrity_ok": integrity_ok,
+                "group_members": [group["memberIds"] for group in groups],
+                "group_bindings": group_bindings,
+                "group_ids": [row["id"] for row in group_rows],
+                "speakers": speakers,
                 "foreign_keys_ok": fk_ok,
                 "memory_entries": memory,
                 "workspaces": workspaces,
             })
+            if groups:
+                settings = json.loads(zf.read("settings.json"))
+                declared_groups = manifest.get("businessEntityRowIds", {}).get("group_chats_v1")
+                result["group_copies_match"] = (
+                    groups == json.loads(settings.get("group_chats_v1", "[]"))
+                    and declared_groups == result["group_ids"] == [g["id"] for g in groups])
     else:
         result.update({"conversations": 0, "messages": 0,
                        "selected_text": None})
@@ -1281,6 +1333,10 @@ def _observe_json(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
         "conversations": len(conversations),
         "messages": len(messages),
         "selected_text": selected_text,
+        "selections": [c.get("versionSelections", {}) for c in conversations],
+        "group_count": len(document.get("groupChats", [])),
+        "speakers": [m["speakerAssistantId"] for m in messages.values()
+                     if m.get("speakerAssistantId")],
         "manifest_ok": None,
         "settings_present": "settings.json" in zf.namelist(),
     }
@@ -1330,7 +1386,45 @@ def _observe_jsonl(path: Path, zf: zipfile.ZipFile) -> dict[str, Any]:
         "conversations": len(conversations),
         "messages": len(messages),
         "selected_text": selected_text,
+        "selections": [c.get("versionSelections", {}) for c in conversations],
+        "group_count": len(meta.get("groupChats", [])),
+        "speakers": [m["speakerAssistantId"] for m in messages.values()
+                     if m.get("speakerAssistantId")],
         "manifest_ok": (meta.get("conversation_count") == len(conversations)
                         and meta.get("message_count") == len(messages)),
         "settings_present": "settings.json" in zf.namelist(),
     }
+
+
+def _fixture_set(directory: Path, cases: dict[str, Any], *, check: bool) -> None:
+    for filename, case in cases.items():
+        path = directory / filename
+        if not check:
+            make_backup(path, **case["source"])
+            continue
+        observed = read_observables(path)
+        for key, expected in case["expected"].items():
+            if key not in observed or observed[key] != expected:
+                raise ValueError(f"{path}: expected {key}={expected!r}, got {observed.get(key)!r}")
+
+
+def _main() -> None:
+    parser = argparse.ArgumentParser(description="Create synthetic backup fixtures offline.")
+    parser.add_argument("--historical", action="store_true",
+                        help="use the shared tests/fixtures/historical directory")
+    parser.add_argument("--output", type=Path, metavar="DIR",
+                        help="place room35.zip, kelivo9.zip and cuplivo6.zip in DIR")
+    parser.add_argument("--check", action="store_true",
+                        help="compare existing inputs against the frozen expectations without writing")
+    args = parser.parse_args()
+    if not args.historical and args.output is None:
+        parser.error("select --historical and/or --output DIR")
+    cases = json.loads((_TESTS / "conformance" / "historical.json").read_text(encoding="utf-8"))
+    if args.historical:
+        _fixture_set(_TESTS / "fixtures" / "historical", cases["historical"], check=args.check)
+    if args.output is not None:
+        _fixture_set(args.output, cases["proof"], check=args.check)
+
+
+if __name__ == "__main__":
+    _main()

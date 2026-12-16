@@ -1,132 +1,112 @@
 ![Banner](banner.svg)
 
-# Rikkelivo
+# LibChatBackups
 
-[![Nuitka build](https://github.com/DeepslateQAQ/rikkelivo/actions/workflows/nuitka-build.yml/badge.svg?branch=master)](https://github.com/DeepslateQAQ/rikkelivo/actions/workflows/nuitka-build.yml)
+[![build](https://github.com/DeepslateQAQ/LibChatBackups/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/DeepslateQAQ/LibChatBackups/actions/workflows/build.yml)
+[![upstreams](https://github.com/DeepslateQAQ/LibChatBackups/actions/workflows/upstreams.yml/badge.svg?branch=master)](https://github.com/DeepslateQAQ/LibChatBackups/actions/workflows/upstreams.yml)
 
-在 RikkaHub、Kelivo 和 Cuplivo 之间搬家。
+在 AI 聊天客户端之间搬家：解析、编辑、合并、转换和写出聊天备份。
 
-把任意一家的聊天备份丢进来，选好目标应用，就能拿到另一家可以直接恢复的归档。消息、设置、模型、记忆和附件会尽量原样带过去；目标格式装不下的部分，会在转换结束时逐类列清楚。
-
-- 三应用互转，也支持同应用内的格式升级和降级
-- 直接读写原生 SQLite 和归档，不经过中间 JSON
-- 输入自动识别并校验，输出原子发布
-- 有损内容分类报告，每一项降级都看得见
-
-## 下载
-
-GitHub Actions 用 Nuitka 构建单文件二进制。下面的 [Nightly.link](https://nightly.link/) 链接指向 `master` 最新一次成功构建。Linux / macOS 解压后先执行 `chmod +x rikkelivo`，Windows 直接运行 `rikkelivo.exe`：
-
-| 平台 | 产物 | 下载 |
-| --- | --- | --- |
-| Linux x86_64 | `rikkelivo-nuitka-linux-amd64.zip` | [Nightly.link](https://nightly.link/DeepslateQAQ/rikkelivo/workflows/nuitka-build/master/rikkelivo-nuitka-linux-amd64.zip) |
-| Linux arm64 | `rikkelivo-nuitka-linux-arm64.zip` | [Nightly.link](https://nightly.link/DeepslateQAQ/rikkelivo/workflows/nuitka-build/master/rikkelivo-nuitka-linux-arm64.zip) |
-| Windows x86_64 | `rikkelivo-nuitka-windows-amd64.zip` | [Nightly.link](https://nightly.link/DeepslateQAQ/rikkelivo/workflows/nuitka-build/master/rikkelivo-nuitka-windows-amd64.zip) |
-| macOS Intel | `rikkelivo-nuitka-darwin-amd64.zip` | [Nightly.link](https://nightly.link/DeepslateQAQ/rikkelivo/workflows/nuitka-build/master/rikkelivo-nuitka-darwin-amd64.zip) |
-| macOS Apple Silicon | `rikkelivo-nuitka-darwin-arm64.zip` | [Nightly.link](https://nightly.link/DeepslateQAQ/rikkelivo/workflows/nuitka-build/master/rikkelivo-nuitka-darwin-arm64.zip) |
-
-Windows 压缩包里是 `rikkelivo.exe`，Linux / macOS 里是 `rikkelivo`。想挑某一次具体构建，可以直接去 [Actions](https://github.com/DeepslateQAQ/rikkelivo/actions/workflows/nuitka-build.yml) 页面。
+同一套 Rust 核心编译进 Python、Node.js、浏览器 WASM、C/C++ 与 C# 绑定，以及命令行 `lcb`。输入始终只读，输出经过完整校验后原子发布；目标格式装不下的内容会逐类列出，不会悄悄丢弃。
 
 ## 支持的格式
 
-### 输入
+可写（原生备份）：
 
-- **RikkaHub**：Room 24–31 的 `rikka_hub.db`、`settings.json` 和附件
-- **Kelivo / Cuplivo 原生归档**：archive 2/3 + SQLite schema 1–3，包含 `manifest.json`、`settings.json` 和 `database/kelivo.db`
-- **Kelivo `chats.json` v1**、**Cuplivo `chats.json` v2**
-- **Cuplivo JSONL v2**：`conversations.jsonl`、`messages.jsonl`、`chats_meta.json`
-- **仅设置备份**：只有设置、没有数据库时，迁移目标能表达的那部分
+| 格式 ID | 读取 | 写出 | 说明 |
+| --- | --- | --- | --- |
+| `rikkahub` | Room 24–35 | Room 35（`--legacy` 为 Room 24） | 数据库、设置与附件；含 FTS 重建、preview 与节点选择 |
+| `kelivo` | archive 2/3 + Drift 1–3、5–9、JSON1、KELIVENC v2–v4 | archive 3 + Drift 9（`--legacy` 为 chats.json v1），AES-256-GCM v3 或 ChaCha20-Poly1305 v4 | 记忆、创作库、用量、媒体用量 |
+| `cuplivo` | archive 2/3/4 + Drift 1–3、5–9、JSON2、JSONL2、KELIVENC v2/v3 | archive 4 + Drift 8（`--legacy` 为 chats.json v2），仅 AES-256-GCM v3 | 群聊名册、逐条发言者、主动关怀、压缩配置 |
+| `cherry-studio` | 完整、精简与旧版 v7 桌面备份 | v7 ZIP（SQLite + 资源） | 话题树、Agent 会话、文件关联与 FTS |
 
-输入由命令行参数指定，全程离线，源文件保持只读。
+只读导入：
 
-### 输出
+| 格式 ID | 说明 |
+| --- | --- |
+| `chatgpt` | 官方导出、分卷、附件卷与独立附件目录 |
+| `deepseek` | 旧版映射树与 v3 归档（含 ZIP64）、原始 v3 会话 |
+| `xai` | Grok 账号导出、项目、任务、媒体帖子与生成图链接 |
+| `claude` | 个人导出、编号分卷、`data_files` 清单与项目快照 |
 
-默认写出目标应用当前稳定的格式；需要兼容旧版本时加 `--legacy`。
+账号、账单、登录历史等非 AI 业务数据只计数，不写入目标。
 
-| `--to` | 默认输出 | `--legacy` |
-| --- | --- | --- |
-| `rikkahub` | RikkaHub 3.1.0（Room 31） | Room 24（2.4.11 / 2.5.0 基线） |
-| `kelivo` | Kelivo 1.3.1+（archive 3 + SQLite 3） | Kelivo `chats.json` v1 |
-| `cuplivo` | Cuplivo 4.3.0+（archive 3 + SQLite 3） | Cuplivo `chats.json` v2 |
+## 获取构建产物
 
-Kelivo 和 Cuplivo 的最新版已经不再读取 JSON v2，所以 `--to cuplivo --legacy` 是给旧版 Cuplivo 用的。
+[构建工作流](https://github.com/DeepslateQAQ/LibChatBackups/actions/workflows/build.yml) 为 `linux-x64`、`linux-arm64`、`osx-x64`、`osx-arm64` 和 `win-x64` 构建并验证安装包。每次运行的 Artifacts 区域提供两类下载，均附 `SHA256SUMS`。
 
-## 用法
+- `LibChatBackups-<版本>-<rid>` 包含单文件 CLI、abi3 wheel、可搬移 CMake SDK、Node 插件和 FFI 库。Linux 和 macOS 解压后运行 `chmod +x lcb rikkelivo` 恢复执行权限。
+- `LibChatBackups-<版本>-packages` 包含覆盖五个平台的 NuGet 和 npm 包。npm 包还包含浏览器所需的 WebAssembly 资源。工作流仅上传构建产物，不向包注册表或 GitHub Releases 发布。
 
-```bash
-# 在源码目录里运行
-uv run rikkelivo backup.zip --to kelivo
-uv run rikkelivo backup.zip --to rikkahub --legacy -o out.zip
-uv run rikkelivo backup.zip --to cuplivo --force
+- 仓库：<https://github.com/DeepslateQAQ/LibChatBackups>
+- 工作流运行记录：<https://github.com/DeepslateQAQ/LibChatBackups/actions/workflows/build.yml>
 
-# 或者直接用下载的单文件（Windows 下跳过 chmod，运行 .\rikkelivo.exe）
-chmod +x rikkelivo
-./rikkelivo backup.zip --to kelivo
+## 命令行
 
-# 只给输入路径，进入交互向导
-uv run rikkelivo backup.zip
+```sh
+lcb SOURCE --to <format> [-o PATH] [-f|--force] [--legacy] [--from <format>] \
+    [--merge-into BASE] [--strict] [--exclude-credentials] [--allow-plaintext] \
+    [--encryption aes256gcm|chacha20poly1305] \
+    [--password-file P] [--base-password-file P] [--output-password-file P]
 ```
 
-默认输出放在源文件旁边：`<源名>.<目标>.zip`；加 `--legacy` 时是 `<源名>.<目标>.legacy.zip`。`-o/--output` 写相对路径时，以当前目录为准。
+- `SOURCE` 可以是文件或目录；`--to` 只接受四个可写格式。
+- 默认输出在源旁边：`<stem>.<format>[.legacy].zip`，加密输出使用 `.kbackup`。
+- `--merge-into BASE` 只读取属于目标格式的已有备份，输出始终另存。
+- 非交互调用从 UTF-8 文件读取口令，去掉末尾一个换行符。交互向导也支持隐藏输入。命令行不接受明文口令，`--force` 也不能覆盖口令文件。
+- 加密源写到明文目标需要显式 `--allow-plaintext`，且不能同时要求加密输出。
+- 交互终端里会展示检测结果、让你选择目标、预览全部损失并分别确认覆盖与发布（默认 No）。
+- 退出码：`0` 成功（有损转换在非严格模式下仍是 0），`1` 转换失败或严格模式拒绝，`2` 参数错误，`130` 取消。
 
-目标文件已存在时，参数模式需要加 `--force`；向导会再问一次覆盖确认。输入文件名和命令撞名时，用 `--` 或 `./` 区分：
+`rikkelivo` 在 0.x 系列提供同一份实现：`rikkelivo SOURCE --to kelivo`，以及隐藏的 `rikkelivo to-rikkahub` / `to-kelivo` 兼容子命令（会在 stderr 提示一次弃用）。
 
-```bash
-rikkelivo -- to-kelivo --to kelivo
+## 库
+
+Rust（`lcb-codecs`）导出统一的公共入口：
+
+```rust
+use lcb_codecs::*;
+
+let doc = parse(&input, &ParseOptions::default())?;
+let plan = prepare(&doc, base.as_ref(), &WriteOptions::new("kelivo"))?;
+let result = write(&plan, Output::Path { path, force: false })?;
 ```
 
-`to-rikkahub` / `to-kelivo` 还能用，但已经隐藏并标记为弃用，stderr 会提示新写法。
+`Document` 暴露 `list` / `get` / `read_asset` / `apply` 与诊断；`Plan` 固定本次投影并在严格模式下拒绝发布有损结果。
 
-在终端里直接运行时，会进入交互向导（stdin / stdout 都是 TTY，且 `TERM` 不是 `dumb`）。向导会显示检测结果、让你选目标和格式、输入路径，然后列出所有降级和丢弃内容，最后请你确认。两个确认默认都是 No；只有最终确认后才会发布输出，Ctrl-C、EOF 或取消会以 `130` 退出。
+- Python：`import libchatbackups`，安装包附带 `lcb` 与 `rikkelivo` 两个命令。
+- Node.js ≥ 22：`@deepslateqaq/lcb`（原生模块）与 `@deepslateqaq/lcb/browser`（离线 WASM + SQLite WASM + OPFS 暂存）。
+- C ABI / C++17：`crates/lcb-ffi` 生成 `liblcb_ffi`，`bindings/cpp` 提供可搬移的 CMake SDK（`find_package(LibChatBackups CONFIG REQUIRED)`，目标 `LibChatBackups::lcb`）。
+- C#：`bindings/csharp` 产出 .NET 8 NuGet `LibChatBackups`，原生库按 RID 放在 `runtimes/<rid>/native/`。
 
-## 转换时会发生什么
+跨 JS 边界的 64 位整数使用十进制字符串，避免浮点舍入。
 
-成功摘要写到 stdout，数据损失、降级和弃用提示写到 stderr。有损转换仍然退出 `0`；无法识别、文件损坏或写入失败退出 `1`；参数错误退出 `2`。
+## 构建
 
-输出先写到同目录的临时文件，完整校验通过后才原子发布；同名文件存在时，只有 `--force` 会覆盖。源文件保持只读，symlink / hardlink 别名同样只读。
+需要 Rust 1.97+、Python 3.10+（uv、maturin）、Node.js 22+、CMake、C++17 编译器和 .NET 8 SDK。
 
-目标格式没有对应位置的内容会按类别计数并报告，例如独立媒体创作库、独立翻译历史、独立用量流水、favorite / folder、Cuplivo 群聊控制。工作区只迁移元数据；目录内容、rootfs、shell 和工具授权需要在新环境里重新配置。记忆按目标应用的权限模型投影：RikkaHub 的共享记忆只写入原本启用共享的助手，Kelivo 的全局 / 私有 / archived 条目按目标能力落位。
+```sh
+# Python 绑定（仓库根目录）
+uv sync --locked --group dev
+uv run maturin develop --release
+uv run pytest -q tests bindings/python/tests
 
-消息搜索索引每次都会重建。当前 Python 的 SQLite 缺少 RikkaHub 的 `simple` 分词器时，会使用 `unicode61`，并在报告里标记 `search_tokenizer_changed`；普通实体表和 WAL 数据仍然完整读取。归档的 `manifest.json` 会把 `appVersion` 写成 `rikkelivo/<版本>`，一眼能看出这是转换产物。
+# Rust workspace
+cargo test --locked --workspace
+cargo test --locked -p lcb-codecs --test conformance
 
-## 安装
-
-需要 Python 3.10+ 和 [uv](https://docs.astral.sh/uv/)。
-
-```bash
-uv sync --group dev                # 开发和测试
-uv sync --group dev --group build  # 额外安装 Nuitka，用于构建单文件版
+# 本机构建 CLI、FFI、wheel、C++ SDK 与 Node 插件到 dist/
+scripts/build.sh
 ```
 
-## 测试
+浏览器构建还需要 `wasm32-unknown-unknown` 目标和 `wasm-bindgen-cli` 0.2.130。依次运行 `npm --prefix bindings/node ci` 和 `npm --prefix bindings/node run build:web`，再用 `npm --prefix bindings/node run test:browser` 在 Chromium 中验证。
 
-```bash
-uv run pytest
+## 测试与验证
+
+`tests/fixtures/` 与 `tests/conformance/` 保存独立的合成样本和观察预期；`tests/backup_fixtures.py` 用标准库直接建库和读取输出，不调用被测写出器。
+
+```sh
+python3 scripts/check-upstreams.py
 ```
 
-测试数据由仓库内的 fixture 生成，不需要真实用户备份。
-
-## 构建单文件版
-
-GitHub Actions 会在每次 push 和手动触发时构建五个平台的产物，跑 `--help` / `--version` 冒烟检查后上传，配置见 `.github/workflows/nuitka-build.yml`。
-
-本地构建：
-
-```bash
-uv sync --all-groups
-scripts/build.sh       # Linux / macOS → build/linux|macos/rikkelivo
-scripts/build.ps1      # Windows → build\win\rikkelivo.exe
-```
-
-Linux 需要 `patchelf`，Windows 需要 MSVC（Visual Studio Build Tools），macOS 开箱即用。单文件产物已经包含 Questionary、prompt_toolkit、wcwidth 和 `rikkelivo/schemas`，目标机器不需要安装 Python。
-
-需要更宽的 glibc 兼容面，或者在 NixOS 这类发行版上构建时，可以用容器：
-
-```bash
-scripts/build-in-container.sh              # ubuntu:22.04 (glibc 2.35) → dist/rikkelivo
-scripts/build-in-container.sh --cleanup    # 构建完删除复用的容器
-```
-
-## 格式来源
-
-`src/rikkelivo/schemas/` 里是固定上游提交导出的 Room / Drift schema，运行时读取。具体来源、提交与许可说明见 [`src/rikkelivo/schemas/README.md`](src/rikkelivo/schemas/README.md)。
+上游发布检查（[upstreams.yml](https://github.com/DeepslateQAQ/LibChatBackups/actions/workflows/upstreams.yml)）每天 UTC 03:00 与手动触发；发现版本或锁定文件摘要变化时报告差异并失败，不会自动替换运行时文件。

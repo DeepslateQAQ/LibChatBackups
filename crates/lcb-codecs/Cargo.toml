@@ -1,0 +1,32 @@
+[package]
+name = "lcb-codecs"
+description = "LibChatBackups client backups and personal export codecs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lcb-core.workspace = true
+lcb-codec-rikkahub = { version = "0.2.0", path = "../lcb-codec-rikkahub", optional = true }
+lcb-codec-kelivo = { version = "0.2.0", path = "../lcb-codec-kelivo", optional = true }
+lcb-codec-cherry-studio = { version = "0.2.0", path = "../lcb-codec-cherry-studio", optional = true }
+lcb-codec-chatgpt = { version = "0.2.0", path = "../lcb-codec-chatgpt", optional = true }
+lcb-codec-deepseek = { version = "0.2.0", path = "../lcb-codec-deepseek", optional = true }
+lcb-codec-xai = { version = "0.2.0", path = "../lcb-codec-xai", optional = true }
+lcb-codec-claude = { version = "0.2.0", path = "../lcb-codec-claude", optional = true }
+
+[features]
+default = ["rikkahub", "kelivo", "cherry-studio", "chatgpt", "deepseek", "xai", "claude"]
+rikkahub = ["dep:lcb-codec-rikkahub"]
+kelivo = ["dep:lcb-codec-kelivo"]
+cherry-studio = ["dep:lcb-codec-cherry-studio"]
+chatgpt = ["dep:lcb-codec-chatgpt"]
+deepseek = ["dep:lcb-codec-deepseek"]
+xai = ["dep:lcb-codec-xai"]
+claude = ["dep:lcb-codec-claude"]
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true

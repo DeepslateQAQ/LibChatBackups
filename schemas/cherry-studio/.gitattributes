@@ -1,0 +1,4 @@
+# Drizzle hashes the original file bytes, including line endings.
+migrations/**/*.sql -text
+migrations/meta/_journal.json -text
+*.sqlite binary

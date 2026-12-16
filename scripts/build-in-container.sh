@@ -1,41 +1,157 @@
 #!/usr/bin/env bash
-# 在 Ubuntu Docker 容器里用 Nuitka 构建单文件 rikkelivo。
-# 适用场景：NixOS 等系统缺少常规发行版的动态库布局（libz 等），
-# 或需要产出在常见发行版 glibc 下构建的二进制。
-# 基线用 ubuntu:22.04（glibc 2.35）：产物要求目标系统 glibc >= 2.34，
-# 可覆盖 Ubuntu 22.04+ / Debian 12+ / RHEL 9+ 等；换旧镜像可扩大兼容面。
+# Run the Linux build inside a container for either architecture.
 #
-# 用法:
-#   scripts/build-in-container.sh [--cleanup]
-#   产物 dist/rikkelivo（~17M，构建约 5 分钟）
+# Usage:
+#   scripts/build-in-container.sh [--arch amd64|arm64] [--cleanup]
+#   scripts/build-in-container.sh amd64|arm64
+#
+# Environment:
+#   LCB_CONTAINER_IMAGE  container image (default: ubuntu:24.04)
+#
+# Outputs are written to dist/ in the repository (CLI binaries, FFI library,
+# abi3 wheel, CMake SDK, Node.js addon and Web assets).
 set -euo pipefail
-cd "$(dirname "$0")/.."
 
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+usage() {
+    awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"
+}
+
+ARCH=""
 CLEANUP=0
-for arg in "$@"; do
-  [ "$arg" = "--cleanup" ] && CLEANUP=1
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --arch)
+            [ "$#" -ge 2 ] || { echo "error: --arch requires a value" >&2; exit 2; }
+            ARCH="$2"
+            shift 2
+            ;;
+        --arch=*)
+            ARCH="${1#*=}"
+            shift
+            ;;
+        --cleanup)
+            CLEANUP=1
+            shift
+            ;;
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        amd64 | x86_64 | arm64 | aarch64)
+            ARCH="$1"
+            shift
+            ;;
+        *)
+            echo "error: unknown argument: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
 done
 
-IMAGE="ubuntu:22.04"
-NAME="rikkelivo-builder"
-WORK="/work"
-JOBS="$(nproc)"
+if [ -z "$ARCH" ]; then
+    ARCH="$(uname -m)"
+fi
+
+case "$ARCH" in
+    x86_64 | amd64 | x64 | linux/amd64)
+        DOCKER_PLATFORM="linux/amd64"
+        ARCH_TAG="amd64"
+        RID="linux-x64"
+        ;;
+    aarch64 | arm64 | linux/arm64)
+        DOCKER_PLATFORM="linux/arm64"
+        ARCH_TAG="arm64"
+        RID="linux-arm64"
+        ;;
+    *)
+        echo "error: unsupported architecture '$ARCH' (use amd64 or arm64)" >&2
+        exit 2
+        ;;
+esac
+
+command -v docker >/dev/null 2>&1 || { echo "error: docker not found" >&2; exit 1; }
+
+IMAGE="${LCB_CONTAINER_IMAGE:-ubuntu:24.04}"
+BUILD_ROOT="/work/build/container-$ARCH_TAG"
+RUSTUP_VOLUME="lcb-$ARCH_TAG-rustup"
+CARGO_VOLUME="lcb-$ARCH_TAG-cargo"
 
 if [ "$CLEANUP" = "1" ]; then
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+    docker volume rm "$RUSTUP_VOLUME" "$CARGO_VOLUME" >/dev/null 2>&1 || true
+    rm -rf "$ROOT/build/container-$ARCH_TAG"
 fi
 
-docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE"
-
-# 复用已有容器（避免每次重装 apt/uv）；镜像不匹配或 uv 缺失才重建
-if ! docker exec "$NAME" bash -lc 'command -v uv' >/dev/null 2>&1 || [ "$(docker inspect -f '{{.Config.Image}}' "$NAME" 2>/dev/null)" != "$IMAGE" ]; then
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
-  docker run -d --name "$NAME" -v "$(pwd):$WORK" "$IMAGE" sleep infinity >/dev/null
-  docker exec "$NAME" bash -lc 'apt-get update -qq >/dev/null && apt-get install -y -qq curl gcc patchelf ccache >/dev/null 2>&1 && curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null 2>&1'
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    docker pull --platform "$DOCKER_PLATFORM" "$IMAGE"
 fi
 
-# uv 托管 Python（3.13）满足 requires-python，且比系统 python3.10 新
-UV='export PATH=/root/.local/bin:$PATH; cd /work && mkdir -p dist && uv run --frozen'
+# The inner script installs the build prerequisites, pins Rust 1.97 and
+# wasm-bindgen-cli 0.2.130, then calls scripts/build.sh for the host container
+# architecture. Cargo caches live in named volumes; the target directory is
+# architecture-specific so x64 and arm64 builds do not clobber each other.
+docker run --rm \
+    --platform "$DOCKER_PLATFORM" \
+    -v "$ROOT:/work" \
+    -w /work \
+    -v "$RUSTUP_VOLUME:/root/.rustup" \
+    -v "$CARGO_VOLUME:/root/.cargo" \
+    -e CARGO_TARGET_DIR="$BUILD_ROOT/target" \
+    -e LCB_CONTAINER_ARCH_TAG="$ARCH_TAG" \
+    -e LCB_DIST="/work/dist" \
+    "$IMAGE" bash -lc '
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+export PATH="/root/.cargo/bin:/root/.local/bin:$PATH"
 
-docker exec "$NAME" bash -lc "$UV --group build nuitka --onefile --assume-yes-for-downloads --no-deployment-flag=self-execution --output-filename=/work/dist/rikkelivo --remove-output --jobs=$JOBS --include-package=rikkelivo --include-package=click --include-package=rich --include-package=questionary --include-package=prompt_toolkit --include-package=wcwidth --include-package-data=rikkelivo src/rikkelivo/cli.py"
-echo "构建完成: $(pwd)/dist/rikkelivo"
+apt-get update -qq
+apt-get install -y -qq --no-install-recommends \
+    ca-certificates curl git gnupg build-essential cmake pkg-config \
+    python3 python3-venv python3-dev xz-utils
+
+# Node.js 22 and npm.
+if ! command -v node >/dev/null 2>&1 || [ "$(node --version | sed "s/^v//" | cut -d. -f1)" -lt 22 ]; then
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+    apt-get install -y -qq nodejs
+fi
+
+# Rust 1.97 with the wasm target and pinned wasm-bindgen-cli.
+if ! command -v cargo >/dev/null 2>&1; then
+    curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.97.0
+fi
+rustup target add wasm32-unknown-unknown >/dev/null
+if ! command -v wasm-bindgen >/dev/null 2>&1 || [ "$(wasm-bindgen --version 2>/dev/null | awk "{print \$2}")" != "0.2.130" ]; then
+    cargo install wasm-bindgen-cli --version 0.2.130 --force
+fi
+
+# Python packaging tool (maturin) in a cached virtual environment.
+PYTHON_VENV="/work/build/container-${LCB_CONTAINER_ARCH_TAG}/venv"
+if [ ! -x "$PYTHON_VENV/bin/maturin" ]; then
+    python3 -m venv "$PYTHON_VENV"
+    "$PYTHON_VENV/bin/python" -m pip install --quiet --upgrade pip maturin
+fi
+export PATH="$PYTHON_VENV/bin:$PATH"
+export VIRTUAL_ENV="$PYTHON_VENV"
+
+git config --global --add safe.directory /work
+
+if [ -f bindings/node/package.json ]; then
+    if [ -f bindings/node/package-lock.json ]; then
+        npm --prefix bindings/node ci --no-audit --no-fund
+    else
+        npm --prefix bindings/node install --no-audit --no-fund
+    fi
+fi
+
+bash scripts/build.sh
+
+if [ -f bindings/node/package.json ] && node -e "const p=require(\"./bindings/node/package.json\");process.exit(p.scripts&&p.scripts[\"build:web\"]?0:1)"; then
+    npm --prefix bindings/node run build:web
+fi
+'
+
+echo "Built LibChatBackups $RID inside $IMAGE ($DOCKER_PLATFORM)"
+echo "Artifacts are in $ROOT/dist"

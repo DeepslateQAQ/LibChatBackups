@@ -1,0 +1,20 @@
+[package]
+name = "lcb-wasm"
+description = "Browser WebAssembly engine for LibChatBackups"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+lcb-core.workspace = true
+lcb-codecs.workspace = true
+lcb-storage.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+js-sys.workspace = true

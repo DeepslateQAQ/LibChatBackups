@@ -1,0 +1,1588 @@
+{
+  "version": 1,
+  "fixture_root": "tests/fixtures",
+  "synthetic": true,
+  "conventions": {
+    "input": "Resolve each input and also_inputs entry separately under fixture_root. A path selects only that file or directory tree.",
+    "expect": "Compare the listed business observations. Omitted fields are unconstrained. An explicit null means absent or unknown.",
+    "ids": "Use original source IDs. Message IDs are local to a conversation. Numeric IDs retain their original JSON type.",
+    "paths": "Paths list complete message branches in source child order. Empty structural nodes are recorded separately. active_path may end before a leaf.",
+    "order": "conversation_ids gives source order. Messages are keyed by ID. Parts and fragment_types are ordered.",
+    "assets": "Size is in bytes. A missing asset preserves its metadata without a fabricated payload. SHA-256 covers the original uncompressed bytes.",
+    "errors": "A rejected case must fail without producing output. Match error_code when supplied. diagnostics_include is a required subset.",
+    "provenance": "The links describe reference layouts only. All content, IDs and payloads in these fixtures were synthesized locally."
+  },
+  "read_only_formats": [
+    "chatgpt",
+    "deepseek",
+    "xai",
+    "claude"
+  ],
+  "write_error_code": "format.read_only",
+  "network_requests_allowed": 0,
+  "references": {
+    "chatgpt": [
+      "https://github.com/jamesmoore/chatgpt-archive-tools/blob/v0.0.40/ChatGPTExport/Models/Conversations.cs",
+      "https://github.com/Superkikim/nexus-ai-chat-importer/blob/1.8.1/docs/architecture/providers/chatgpt-export-format.md",
+      "https://github.com/Superkikim/nexus-ai-chat-importer/blob/1.8.1/docs/user/providers/chatgpt.md",
+      "https://notrios.com/import-export.html"
+    ],
+    "deepseek": [
+      "https://github.com/xifengdaocao/deepseek_conversation_history_converter/blob/0ddedd324aa9278158c0614dc3b13e1894314009/input_files/json/conversations.example.json",
+      "https://github.com/deepseek-ai/chat-demo/blob/v0.1.4/src/services/chat/history/format.ts",
+      "https://github.com/deepseek-ai/chat-demo/blob/v0.1.4/src/services/chat/history/README.md"
+    ],
+    "xai": [
+      "https://github.com/ChrystianSchutz/ThreadShelf/blob/v1.5.0/test/fixtures/grok-polish.json",
+      "https://github.com/Superkikim/nexus-ai-chat-importer/blob/1.8.1/src/providers/grok/grok-types.ts",
+      "https://github.com/Superkikim/nexus-ai-chat-importer/blob/1.8.1/src/providers/grok/grok-attachment-extractor.ts",
+      "https://modelbrain.net/articles/how-to-export-grok-conversations.html"
+    ],
+    "claude": [
+      "https://support.claude.com/en/articles/9450526-export-your-claude-data",
+      "https://github.com/Superkikim/nexus-ai-chat-importer/blob/1.8.1/src/providers/claude/claude-types.ts",
+      "https://github.com/ChrystianSchutz/ThreadShelf/blob/v1.5.0/test/fixtures/anthropic-project-snapshot.json",
+      "https://github.com/Tempreon/memhaul/issues/9",
+      "https://dev.to/ashimanski/reading-claudes-conversationsjson-branches-artifacts-and-a-node-script-to-markdown-5a8d"
+    ]
+  },
+  "cases": [
+    {
+      "id": "chatgpt-parts",
+      "input": "chatgpt-parts",
+      "expect": {
+        "format": "chatgpt",
+        "conversation_ids": [
+          "gpt-trail",
+          "gpt-sky"
+        ],
+        "message_count": 9,
+        "conversations": [
+          {
+            "id": "gpt-trail",
+            "title": "Two trails",
+            "starred": true,
+            "archived": false,
+            "created_unix_seconds": "1767225600.123456",
+            "empty_node_ids": [
+              "trail-root"
+            ],
+            "paths": [
+              [
+                "trail-q",
+                "river-answer",
+                "river-follow",
+                "river-end"
+              ],
+              [
+                "trail-q",
+                "ridge-answer",
+                "ridge-follow",
+                "ridge-end"
+              ]
+            ],
+            "active_node_id": "ridge-end",
+            "active_path": [
+              "trail-q",
+              "ridge-answer",
+              "ridge-follow",
+              "ridge-end"
+            ],
+            "messages": [
+              {
+                "id": "trail-q",
+                "role": "user",
+                "parts": [
+                  {
+                    "text": "Which trail starts here?"
+                  },
+                  {
+                    "asset": "file_ae1201"
+                  },
+                  {
+                    "text": "Give one route."
+                  }
+                ]
+              },
+              {
+                "id": "river-answer",
+                "role": "assistant",
+                "text": "Take the river path."
+              },
+              {
+                "id": "river-follow",
+                "role": "user",
+                "text": "Where does the river path end?"
+              },
+              {
+                "id": "river-end",
+                "role": "assistant",
+                "text": "At the ferry."
+              },
+              {
+                "id": "ridge-answer",
+                "role": "assistant",
+                "text": "Take the ridge path."
+              },
+              {
+                "id": "ridge-follow",
+                "role": "user",
+                "text": "Where does the ridge path end?"
+              },
+              {
+                "id": "ridge-end",
+                "role": "assistant",
+                "text": "At the summit."
+              }
+            ]
+          },
+          {
+            "id": "gpt-sky",
+            "title": "Sky colour",
+            "empty_node_ids": [
+              "sky-root"
+            ],
+            "paths": [
+              [
+                "sky-q",
+                "sky-end"
+              ]
+            ],
+            "active_node_id": "sky-end",
+            "active_path": [
+              "sky-q",
+              "sky-end"
+            ],
+            "messages": [
+              {
+                "id": "sky-q",
+                "role": "user",
+                "parts": [
+                  {
+                    "asset": "file-BC2402"
+                  },
+                  {
+                    "text": "这是什么颜色？"
+                  }
+                ]
+              },
+              {
+                "id": "sky-end",
+                "role": "assistant",
+                "text": "蓝色。"
+              }
+            ]
+          }
+        ],
+        "assets": [
+          {
+            "id": "file_ae1201",
+            "message_id": "trail-q",
+            "name": "trail marker.png",
+            "member": "file_ae1201.dat",
+            "size": 69,
+            "sha256": "732f4930529b9b22b193e7fae676e69b739a499a7810df1cbd6c8e2fb45fc093"
+          },
+          {
+            "id": "file-BC2402",
+            "message_id": "sky-q",
+            "name": "蓝天.png",
+            "member": "file-BC2402.dat",
+            "size": 69,
+            "sha256": "bbbe322c280165c10797308f0ef8138c58bac6053a1ec7cefcd1633ec4dbffe8"
+          }
+        ],
+        "asset_count": 2,
+        "cherry_studio_merge": {
+          "base_topic_preserved": "base-only",
+          "imported_topic_count": 2,
+          "gpt-trail": {
+            "active_node_id": "ridge-end",
+            "paths": [
+              [
+                "trail-q",
+                "river-answer",
+                "river-follow",
+                "river-end"
+              ],
+              [
+                "trail-q",
+                "ridge-answer",
+                "ridge-follow",
+                "ridge-end"
+              ]
+            ]
+          }
+        },
+        "linear_projection": {
+          "split_conversation_count": 1,
+          "additional_conversation_count": 1,
+          "unique_payload_count": 2,
+          "imported_conversations": [
+            {
+              "title": "Two trails",
+              "path": [
+                "trail-q",
+                "ridge-answer",
+                "ridge-follow",
+                "ridge-end"
+              ],
+              "asset_sha256": [
+                "732f4930529b9b22b193e7fae676e69b739a499a7810df1cbd6c8e2fb45fc093"
+              ]
+            },
+            {
+              "title": "Two trails [分支 2]",
+              "path": [
+                "trail-q",
+                "river-answer",
+                "river-follow",
+                "river-end"
+              ],
+              "asset_sha256": [
+                "732f4930529b9b22b193e7fae676e69b739a499a7810df1cbd6c8e2fb45fc093"
+              ]
+            },
+            {
+              "title": "Sky colour",
+              "path": [
+                "sky-q",
+                "sky-end"
+              ],
+              "asset_sha256": [
+                "bbbe322c280165c10797308f0ef8138c58bac6053a1ec7cefcd1633ec4dbffe8"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "chatgpt-standalone",
+      "input": "cloud/chatgpt/conversations.json",
+      "expect": {
+        "format": "chatgpt",
+        "conversation_ids": [
+          "gpt-code"
+        ],
+        "diagnostics_include": [
+          "source_completeness_unknown"
+        ],
+        "message_count": 4,
+        "conversations": [
+          {
+            "id": "gpt-code",
+            "title": "Count the tiles",
+            "empty_node_ids": [
+              "code-root"
+            ],
+            "created_unix_seconds": "0",
+            "active_node_id": "code-a",
+            "active_path": [
+              "code-q",
+              "code-run",
+              "code-out",
+              "code-a"
+            ],
+            "messages": [
+              {
+                "id": "code-q",
+                "role": "user",
+                "text": "How many tiles are in three rows of seven?"
+              },
+              {
+                "id": "code-run",
+                "role": "assistant",
+                "recipient": "python",
+                "code": "print(3 * 7)"
+              },
+              {
+                "id": "code-out",
+                "role": "tool",
+                "name": "python",
+                "output": "21\n"
+              },
+              {
+                "id": "code-a",
+                "role": "assistant",
+                "text": "The mosaic has 21 tiles.",
+                "citation_url": "https://example.invalid/tiles",
+                "metadata": {
+                  "layout_hint": {
+                    "row_order": [
+                      3,
+                      1,
+                      2
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "chatgpt-classic",
+      "input": "cloud/chatgpt/classic.zip",
+      "expect": {
+        "format": "chatgpt",
+        "conversation_ids": [
+          "gpt-dalle"
+        ],
+        "message_count": 2,
+        "conversations": [
+          {
+            "id": "gpt-dalle",
+            "title": "Legacy palette",
+            "active_node_id": "paint-result",
+            "active_path": [
+              "paint-q",
+              "paint-result"
+            ]
+          }
+        ],
+        "assets": [
+          {
+            "id": "file-Green7",
+            "message_id": "paint-result",
+            "generation_id": "3c6a02c6-fff8-49cf-910a-1c1a24158631",
+            "member": "dalle-generations/3c6a02c6-fff8-49cf-910a-1c1a24158631.png",
+            "size": 69,
+            "sha256": "ce4d1a594d2a9e6e9e014bc2c6ec64112c44cc12eb4058e64471b2e8f330c3ac"
+          }
+        ]
+      }
+    },
+    {
+      "id": "chatgpt-portal",
+      "input": "cloud/chatgpt/privacy-portal.zip",
+      "expect": {
+        "format": "chatgpt",
+        "conversation_ids": [
+          "portal-palette",
+          "portal-report"
+        ],
+        "message_count": 3,
+        "conversations": [
+          {
+            "id": "portal-palette",
+            "title": "Gate palette",
+            "active_node_id": "gate-a",
+            "active_path": [
+              "gate-q",
+              "gate-a"
+            ]
+          },
+          {
+            "id": "portal-report",
+            "title": "Gate report",
+            "active_node_id": "portal-report-q",
+            "active_path": [
+              "portal-report-q"
+            ]
+          }
+        ],
+        "asset_count": 4,
+        "assets": [
+          {
+            "id": "file-BC2402",
+            "message_id": "gate-q",
+            "name": "input.png",
+            "size": 69,
+            "sha256": "bbbe322c280165c10797308f0ef8138c58bac6053a1ec7cefcd1633ec4dbffe8"
+          },
+          {
+            "id": "file_a9a0",
+            "message_id": "gate-a",
+            "name": "gate.png",
+            "generation_id": "gen-gate",
+            "size": 69,
+            "sha256": "2740002ea7bff335f065d8dfe2403c3c71c31836652ba67f7df4494662e94110"
+          },
+          {
+            "id": "file_r9r0",
+            "conversation_id": "portal-report",
+            "origination_message_id": "omitted-render",
+            "name": "gate-report.txt",
+            "size": 31,
+            "sha256": "20bd8f48f01bc96d6c7def36ebd93a509bfa0abceabf41d6d58b66ed240c7fc9"
+          },
+          {
+            "id": "file-e720",
+            "conversation_id": null,
+            "name": "library.txt",
+            "size": 37,
+            "sha256": "d8c9ea0eaa7a0642a57f82d34fdfdcda70d3c8d8a26826dec3f12b0263e395e8"
+          }
+        ],
+        "settings": {
+          "theme": "dark",
+          "custom_instructions": {
+            "about_model_message": "Use colour names."
+          }
+        },
+        "shares": [
+          {
+            "id": "gate-share",
+            "conversation_id": "portal-palette",
+            "title": "Shared gate palette",
+            "is_anonymous": true
+          }
+        ],
+        "out_of_scope_counts": {
+          "account": 1,
+          "billing": 1,
+          "login_history": 1
+        },
+        "forbidden_values": [
+          "profile-canary",
+          "invoice-canary",
+          "login-canary"
+        ]
+      }
+    },
+    {
+      "id": "chatgpt-numeric-order",
+      "input": "cloud/chatgpt/numeric-order.zip",
+      "expect": {
+        "format": "chatgpt",
+        "conversation_ids": [
+          "page-0",
+          "page-1",
+          "page-2",
+          "page-3",
+          "page-4",
+          "page-5",
+          "page-6",
+          "page-7",
+          "page-8",
+          "page-9",
+          "page-10"
+        ],
+        "message_count": 11
+      }
+    },
+    {
+      "id": "deepseek-legacy",
+      "input": "cloud/deepseek/conversations.json",
+      "expect": {
+        "format": "deepseek",
+        "conversation_ids": [
+          "ds-offset"
+        ],
+        "message_count": 2,
+        "diagnostics_include": [
+          "source_completeness_unknown",
+          "source_file_missing"
+        ],
+        "conversations": [
+          {
+            "id": "ds-offset",
+            "title": "Time at the pier",
+            "empty_node_ids": [
+              "root"
+            ],
+            "paths": [
+              [
+                "1",
+                "2"
+              ]
+            ],
+            "active_node_id": null,
+            "messages": [
+              {
+                "id": "1",
+                "role": "user",
+                "model": "deepseek-reasoner",
+                "created_at": "2025-11-07T10:00:03.000456+05:30",
+                "text": "When is the last ferry?"
+              },
+              {
+                "id": "2",
+                "role": "assistant",
+                "created_at": "2025-11-07T10:00:07.456789+05:30",
+                "parts": [
+                  {
+                    "reasoning": "The final row lists evening service."
+                  },
+                  {
+                    "text": "The last ferry is at 19:40."
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "assets": [
+          {
+            "id": "file-pier",
+            "message_id": "1",
+            "name": "timetable.txt",
+            "size": 140,
+            "missing": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "deepseek-v3",
+      "input": "cloud/deepseek/v3",
+      "also_inputs": [
+        "cloud/deepseek/v3.zip",
+        "cloud/deepseek/v3-zip64.zip"
+      ],
+      "expect": {
+        "format": "deepseek",
+        "conversation_ids": [
+          "ds-pier",
+          "ds-hour"
+        ],
+        "format_version": 3,
+        "message_count": 7,
+        "diagnostics_include": [
+          "source_file_missing"
+        ],
+        "missing_asset_count": 2,
+        "conversations": [
+          {
+            "id": "ds-pier",
+            "title": "Pier colours",
+            "pinned": true,
+            "active_node_id": 2,
+            "active_path": [
+              1,
+              2
+            ],
+            "paths": [
+              [
+                1,
+                2,
+                4,
+                5
+              ],
+              [
+                1,
+                3
+              ]
+            ],
+            "messages": [
+              {
+                "id": 1,
+                "role": "user",
+                "text": "What colour marks the pier?",
+                "fragment_types": [
+                  "FILE",
+                  "PARTIAL_FILE_READ",
+                  "REQUEST"
+                ],
+                "partial_file_ratio": 45,
+                "accumulated_token_usage": 25
+              },
+              {
+                "id": 2,
+                "role": "assistant",
+                "status": "FINISHED",
+                "created_at": "2026-01-02T01:02:07.123456789Z",
+                "accumulated_token_usage": 64,
+                "thinking_enabled": true,
+                "search_enabled": true,
+                "reasoning": "Look up the pier guide.",
+                "elapsed_secs": 0.875,
+                "fragment_types": [
+                  "THINK",
+                  "TOOL_SEARCH",
+                  "TOOL_OPEN",
+                  "TOOL_FIND",
+                  "READ_LINK",
+                  "TOOL_IMAGE_SEARCH",
+                  "TIP",
+                  "RESPONSE",
+                  "CONTENT_RISK"
+                ],
+                "search_queries": [
+                  "pier colour"
+                ],
+                "search_url": "https://example.invalid/pier",
+                "find_pattern": "purple",
+                "tool_stage_id": 2,
+                "tool_group_id": 9,
+                "tip": "The timetable is incomplete.",
+                "text": "The pier has a purple sign.",
+                "content_risk": "Check current notices."
+              },
+              {
+                "id": 3,
+                "role": "assistant",
+                "status": "TIMEOUT",
+                "template_response": "The service timed out.",
+                "accumulated_token_usage": 29,
+                "text": null
+              },
+              {
+                "id": 4,
+                "role": "user",
+                "text": "Which gate is nearest?",
+                "accumulated_token_usage": 71
+              },
+              {
+                "id": 5,
+                "role": "assistant",
+                "text": "Use the west gate.",
+                "accumulated_token_usage": 85
+              }
+            ]
+          },
+          {
+            "id": "ds-hour",
+            "title": null,
+            "pinned": false,
+            "active_node_id": 2,
+            "active_path": [
+              1,
+              2
+            ],
+            "paths": [
+              [
+                1,
+                2
+              ]
+            ],
+            "messages": [
+              {
+                "id": 1,
+                "role": "user",
+                "text": "How many minutes in an hour?",
+                "accumulated_token_usage": 5
+              },
+              {
+                "id": 2,
+                "role": "assistant",
+                "text": "Sixty minutes.",
+                "accumulated_token_usage": 14
+              }
+            ]
+          }
+        ],
+        "per_message_usage_available": false,
+        "assets": [
+          {
+            "id": "10000000-0000-4000-8000-000000000001",
+            "conversation_id": "ds-pier",
+            "message_id": 1,
+            "name": "pier.png",
+            "size": 69,
+            "sha256": "dbb38424e97564024a12c7c3fcbb184b98385e3d848e2f2a2173b3397baf900a"
+          },
+          {
+            "id": "10000000-0000-4000-8000-000000000002",
+            "conversation_id": "ds-pier",
+            "message_id": 1,
+            "name": "manifest.txt",
+            "size": 503,
+            "export_path": null,
+            "missing": true
+          },
+          {
+            "id": "10000000-0000-4000-8000-000000000003",
+            "conversation_id": "ds-pier",
+            "message_id": 1,
+            "name": "flag.png",
+            "size": 231,
+            "export_path": "chat_sessions/ds-pier_files/10000000-0000-4000-8000-000000000003_flag.png",
+            "missing": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "deepseek-empty",
+      "input": "cloud/deepseek/empty.zip",
+      "expect": {
+        "format": "deepseek",
+        "conversation_ids": [],
+        "format_version": 3,
+        "chats_present": true,
+        "message_count": 0
+      }
+    },
+    {
+      "id": "xai-archive",
+      "input": "cloud/xai/asset-prefix.zip",
+      "expect": {
+        "format": "xai",
+        "conversation_ids": [
+          "x-map",
+          "x-key"
+        ],
+        "message_count": 5,
+        "conversations": [
+          {
+            "id": "x-map",
+            "title": "Two maps",
+            "starred": true,
+            "active_node_id": null,
+            "paths": [
+              [
+                "map-q",
+                "map-east"
+              ],
+              [
+                "map-q",
+                "map-west"
+              ]
+            ],
+            "messages": [
+              {
+                "id": "map-q",
+                "role": "user",
+                "created_unix_ms": "1767225600123",
+                "text": "Which map is newer?"
+              },
+              {
+                "id": "map-east",
+                "role": "assistant",
+                "created_unix_ms": "1767225603456",
+                "text": "The eastern edition. <grok:render card_id=\"compass\"/>",
+                "model": "grok-4-auto",
+                "reasoning": "The eastern legend shows April.",
+                "step_values": [
+                  "Map index",
+                  "East, April"
+                ],
+                "card_id": "compass",
+                "card_link": "https://example.invalid/compass.png",
+                "generated_image_urls": [
+                  "https://example.invalid/east.png"
+                ]
+              },
+              {
+                "id": "map-west",
+                "role": "assistant",
+                "created_unix_ms": "1767225604231",
+                "text": "The western edition."
+              }
+            ]
+          },
+          {
+            "id": "x-key",
+            "title": "Map key",
+            "active_node_id": "key-a",
+            "active_path": [
+              "key-q",
+              "key-a"
+            ],
+            "messages": [
+              {
+                "id": "key-q",
+                "role": "user",
+                "created_unix_ms": "1767225660000",
+                "text": "Name the sign colour."
+              },
+              {
+                "id": "key-a",
+                "role": "assistant",
+                "created_unix_ms": "1767225663520",
+                "text": "Green."
+              }
+            ]
+          }
+        ],
+        "projects": [
+          {
+            "id": "atlas",
+            "name": "Pocket atlas",
+            "conversation_ids": [
+              "x-map",
+              "x-key"
+            ],
+            "instructions": "Use compass directions."
+          }
+        ],
+        "tasks": [
+          {
+            "id": "check-atlas",
+            "name": "Review map legend",
+            "prompt": "List outdated legends.",
+            "enabled": false
+          }
+        ],
+        "media_posts": [
+          {
+            "id": "post-amber",
+            "original_prompt": "An amber square",
+            "media_type": "image"
+          }
+        ],
+        "selection_if_required": {
+          "conversation_id": "x-map",
+          "path": [
+            "map-q",
+            "map-east"
+          ],
+          "diagnostic": "selection_unavailable"
+        },
+        "diagnostics_include": [
+          "source_file_missing"
+        ],
+        "assets": [
+          {
+            "id": "sign",
+            "message_id": "key-q",
+            "size": 69,
+            "sha256": "ce4d1a594d2a9e6e9e014bc2c6ec64112c44cc12eb4058e64471b2e8f330c3ac"
+          },
+          {
+            "id": "absent",
+            "message_id": "key-q",
+            "missing": true
+          },
+          {
+            "id": "post-amber",
+            "size": 69,
+            "sha256": "2740002ea7bff335f065d8dfe2403c3c71c31836652ba67f7df4494662e94110"
+          }
+        ]
+      }
+    },
+    {
+      "id": "xai-standalone",
+      "input": "cloud/xai/prod-grok-backend.json",
+      "expect": {
+        "format": "xai",
+        "conversation_ids": [
+          "x-map",
+          "x-key"
+        ],
+        "message_count": 5,
+        "diagnostics_include": [
+          "source_completeness_unknown",
+          "source_file_missing"
+        ],
+        "assets": [
+          {
+            "id": "sign",
+            "message_id": "key-q",
+            "missing": true
+          },
+          {
+            "id": "absent",
+            "message_id": "key-q",
+            "missing": true
+          }
+        ],
+        "project_ids": [
+          "atlas"
+        ],
+        "task_ids": [
+          "check-atlas"
+        ],
+        "media_post_ids": [
+          "post-amber"
+        ]
+      }
+    },
+    {
+      "id": "claude-combined",
+      "input": "cloud/claude/combined.zip",
+      "also_inputs": [
+        "cloud/claude/combined"
+      ],
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [
+          "cc000000-0000-4000-8000-000000000001",
+          "cc000000-0000-4000-8000-000000000002"
+        ],
+        "message_count": 5,
+        "conversations": [
+          {
+            "id": "cc000000-0000-4000-8000-000000000001",
+            "title": "Lantern records",
+            "project_id": "cb000000-0000-4000-8000-000000000001",
+            "summary": "Two plans for the lantern room.",
+            "starred": true,
+            "model": "claude-sonnet-4-5",
+            "active_node_id": "ce000000-0000-4000-8000-000000000003",
+            "paths": [
+              [
+                "ce000000-0000-4000-8000-000000000001",
+                "ce000000-0000-4000-8000-000000000002"
+              ],
+              [
+                "ce000000-0000-4000-8000-000000000001",
+                "ce000000-0000-4000-8000-000000000003"
+              ]
+            ],
+            "messages": [
+              {
+                "id": "ce000000-0000-4000-8000-000000000001",
+                "role": "user",
+                "parent_id": null,
+                "text": "Draft a closing note.",
+                "extracted_content": "Switch off the lamp before locking up."
+              },
+              {
+                "id": "ce000000-0000-4000-8000-000000000002",
+                "role": "assistant",
+                "text": "Use a paper reminder."
+              },
+              {
+                "id": "ce000000-0000-4000-8000-000000000003",
+                "role": "assistant",
+                "parts": [
+                  {
+                    "reasoning": "The lock comes last."
+                  },
+                  {
+                    "text": "Lights off. "
+                  },
+                  {
+                    "tool_use_id": "tool-lamp",
+                    "name": "artifacts",
+                    "artifact_id": "lamp-note"
+                  },
+                  {
+                    "tool_result_for": "tool-lamp",
+                    "output": "Card created."
+                  },
+                  {
+                    "text": "Lock the door.",
+                    "citation_url": "https://example.invalid/lock"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "cc000000-0000-4000-8000-000000000002",
+            "title": "Morning record",
+            "active_node_id": null,
+            "paths": [
+              [
+                "ce000000-0000-4000-8000-000000000004",
+                "ce000000-0000-4000-8000-000000000005"
+              ]
+            ],
+            "messages": [
+              {
+                "id": "ce000000-0000-4000-8000-000000000004",
+                "role": "user",
+                "text": "What is first?"
+              },
+              {
+                "id": "ce000000-0000-4000-8000-000000000005",
+                "role": "assistant",
+                "text": "Unlock the door."
+              }
+            ]
+          }
+        ],
+        "projects": [
+          {
+            "id": "cb000000-0000-4000-8000-000000000001",
+            "name": "Lantern room",
+            "private": true,
+            "prompt_template": "Use short checklist items.",
+            "documents": [
+              {
+                "id": "cd000000-0000-4000-8000-000000000001",
+                "name": "shift.txt",
+                "content": "Morning shift starts at 07:30."
+              }
+            ]
+          }
+        ],
+        "memories": [
+          {
+            "scope": "account",
+            "text": "Give times in 24-hour format."
+          },
+          {
+            "scope": "project",
+            "project_id": "cb000000-0000-4000-8000-000000000001",
+            "text": "Use the north entrance."
+          },
+          {
+            "scope": "file",
+            "path": "/profile.md",
+            "text": "Prefer concise instructions.",
+            "updated_at": "2026-01-01T00:00:16.000123Z"
+          }
+        ],
+        "artifacts": [
+          {
+            "id": "lamp-note",
+            "title": "Closing card",
+            "content": "# Close\n\nLamp off, then lock.\n"
+          },
+          {
+            "id": "cb000000-0000-4000-8000-000000000002",
+            "title": "Safety card",
+            "url": "https://example.invalid/artifacts/card",
+            "content": null
+          }
+        ],
+        "assets": [
+          {
+            "id": "cf000000-0000-4000-8000-000000000001",
+            "message_id": "ce000000-0000-4000-8000-000000000001",
+            "name": "requirements.txt",
+            "size": 120,
+            "missing": true
+          },
+          {
+            "member": "voice_recordings/ce000000-0000-4000-8000-000000000004.wav",
+            "size": 684,
+            "sha256": "f7192a5bf71df516bd7087f58b0ded8ec436a44da8f6ca5dd52c06c75420c4b7"
+          }
+        ],
+        "diagnostics_include": [
+          "source_file_missing"
+        ],
+        "out_of_scope_counts": {
+          "account": 1
+        },
+        "forbidden_values": [
+          "account-canary@example.invalid"
+        ]
+      }
+    },
+    {
+      "id": "claude-conversations",
+      "input": "cloud/claude/combined/conversations.json",
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [
+          "cc000000-0000-4000-8000-000000000001",
+          "cc000000-0000-4000-8000-000000000002"
+        ],
+        "message_count": 5,
+        "project_ids": [],
+        "memories": [],
+        "assets": [
+          {
+            "id": "cf000000-0000-4000-8000-000000000001",
+            "message_id": "ce000000-0000-4000-8000-000000000001",
+            "name": "requirements.txt",
+            "size": 120,
+            "missing": true
+          }
+        ],
+        "artifacts": [
+          {
+            "id": "lamp-note",
+            "title": "Closing card",
+            "content": "# Close\n\nLamp off, then lock.\n"
+          }
+        ],
+        "diagnostics_include": [
+          "source_completeness_unknown",
+          "source_file_missing"
+        ]
+      }
+    },
+    {
+      "id": "claude-projects",
+      "input": "cloud/claude/combined/projects.json",
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [],
+        "chats_present": false,
+        "message_count": 0,
+        "projects": [
+          {
+            "id": "cb000000-0000-4000-8000-000000000001",
+            "name": "Lantern room",
+            "private": true,
+            "prompt_template": "Use short checklist items.",
+            "documents": [
+              {
+                "id": "cd000000-0000-4000-8000-000000000001",
+                "name": "shift.txt",
+                "content": "Morning shift starts at 07:30."
+              }
+            ]
+          }
+        ],
+        "diagnostics_include": [
+          "source_completeness_unknown"
+        ]
+      }
+    },
+    {
+      "id": "claude-memories",
+      "input": "cloud/claude/combined/memories.json",
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [],
+        "chats_present": false,
+        "message_count": 0,
+        "memories": [
+          {
+            "scope": "account",
+            "text": "Give times in 24-hour format."
+          },
+          {
+            "scope": "project",
+            "project_id": "cb000000-0000-4000-8000-000000000001",
+            "text": "Use the north entrance."
+          },
+          {
+            "scope": "file",
+            "path": "/profile.md",
+            "text": "Prefer concise instructions.",
+            "updated_at": "2026-01-01T00:00:16.000123Z"
+          }
+        ],
+        "diagnostics_include": [
+          "source_completeness_unknown"
+        ]
+      }
+    },
+    {
+      "id": "claude-snapshot",
+      "input": "cloud/claude/project-snapshot.json",
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [
+          "cc000000-0000-4000-8000-000000000003"
+        ],
+        "message_count": 2,
+        "diagnostics_include": [
+          "source_completeness_unknown"
+        ],
+        "projects": [
+          {
+            "id": "cb000000-0000-4000-8000-000000000001",
+            "name": "Lantern room"
+          }
+        ],
+        "conversations": [
+          {
+            "id": "cc000000-0000-4000-8000-000000000003",
+            "title": "Shift snapshot",
+            "project_id": "cb000000-0000-4000-8000-000000000001",
+            "active_node_id": null,
+            "paths": [
+              [
+                "ce000000-0000-4000-8000-000000000007",
+                "ce000000-0000-4000-8000-000000000008"
+              ]
+            ],
+            "messages": [
+              {
+                "id": "ce000000-0000-4000-8000-000000000007",
+                "role": "user",
+                "text": "When does the morning shift start?"
+              },
+              {
+                "id": "ce000000-0000-4000-8000-000000000008",
+                "role": "assistant",
+                "text": "At 07:30.",
+                "tool_id": "shift-tool",
+                "tool_output": "Morning shift",
+                "input_tokens": 22
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "claude-manifest-volumes",
+      "input": "cloud/claude/volumes",
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [
+          "cc000000-0000-4000-8000-000000000001",
+          "cc000000-0000-4000-8000-000000000002"
+        ],
+        "message_count": 5,
+        "projects": [
+          {
+            "id": "cb000000-0000-4000-8000-000000000001",
+            "name": "Lantern room",
+            "private": true,
+            "prompt_template": "Use short checklist items.",
+            "documents": [
+              {
+                "id": "cd000000-0000-4000-8000-000000000001",
+                "name": "shift.txt",
+                "content": "Morning shift starts at 07:30."
+              }
+            ]
+          }
+        ],
+        "memories": [
+          {
+            "scope": "account",
+            "text": "Give times in 24-hour format."
+          },
+          {
+            "scope": "project",
+            "project_id": "cb000000-0000-4000-8000-000000000001",
+            "text": "Use the north entrance."
+          },
+          {
+            "scope": "file",
+            "path": "/profile.md",
+            "text": "Prefer concise instructions.",
+            "updated_at": "2026-01-01T00:00:16.000123Z"
+          }
+        ],
+        "diagnostics_include": [
+          "source_file_missing"
+        ],
+        "assets": [
+          {
+            "id": "cf000000-0000-4000-8000-000000000001",
+            "message_id": "ce000000-0000-4000-8000-000000000001",
+            "name": "requirements.txt",
+            "size": 120,
+            "missing": true
+          }
+        ],
+        "duplicate_conversation_ids_merged": [
+          "cc000000-0000-4000-8000-000000000001"
+        ],
+        "source_members": [
+          "conversations-000.zip!/conversations.json",
+          "conversations-001.zip!/conversations.json",
+          "projects-000.zip!/projects.json",
+          "memories-000.zip!/memories.json"
+        ]
+      }
+    },
+    {
+      "id": "claude-numbered-volumes",
+      "input": "cloud/claude/numbered",
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [
+          "cc000000-0000-4000-8000-000000000001",
+          "cc000000-0000-4000-8000-000000000002"
+        ],
+        "message_count": 5,
+        "diagnostics_include": [
+          "source_file_missing"
+        ],
+        "assets": [
+          {
+            "id": "cf000000-0000-4000-8000-000000000001",
+            "message_id": "ce000000-0000-4000-8000-000000000001",
+            "name": "requirements.txt",
+            "size": 120,
+            "missing": true
+          }
+        ],
+        "source_members": [
+          "conversations-000.zip!/conversations.json",
+          "conversations-001.zip!/conversations.json"
+        ]
+      }
+    },
+    {
+      "id": "claude-isolated-volume",
+      "input": "cloud/claude/numbered/conversations-001.zip",
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [
+          "cc000000-0000-4000-8000-000000000002"
+        ],
+        "message_count": 2,
+        "diagnostics_include": [
+          "source_completeness_unknown"
+        ]
+      }
+    },
+    {
+      "id": "claude-no-selection",
+      "input": "cloud/claude/no-selection.json",
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [
+          "cc000000-0000-4000-8000-000000000001"
+        ],
+        "message_count": 3,
+        "diagnostics_include": [
+          "source_completeness_unknown",
+          "source_file_missing"
+        ],
+        "conversations": [
+          {
+            "id": "cc000000-0000-4000-8000-000000000001",
+            "active_node_id": null,
+            "paths": [
+              [
+                "ce000000-0000-4000-8000-000000000001",
+                "ce000000-0000-4000-8000-000000000002"
+              ],
+              [
+                "ce000000-0000-4000-8000-000000000001",
+                "ce000000-0000-4000-8000-000000000003"
+              ]
+            ]
+          }
+        ],
+        "selection_if_required": {
+          "conversation_id": "cc000000-0000-4000-8000-000000000001",
+          "path": [
+            "ce000000-0000-4000-8000-000000000001",
+            "ce000000-0000-4000-8000-000000000002"
+          ],
+          "diagnostic": "selection_unavailable"
+        }
+      }
+    },
+    {
+      "id": "empty-as-chatgpt",
+      "input": "cloud/empty/conversations.json",
+      "parse_options": {
+        "format": "chatgpt"
+      },
+      "expect": {
+        "format": "chatgpt",
+        "conversation_ids": [],
+        "message_count": 0,
+        "chats_present": true,
+        "diagnostics_include": [
+          "source_completeness_unknown"
+        ]
+      }
+    },
+    {
+      "id": "empty-as-deepseek",
+      "input": "cloud/empty/conversations.json",
+      "parse_options": {
+        "format": "deepseek"
+      },
+      "expect": {
+        "format": "deepseek",
+        "conversation_ids": [],
+        "message_count": 0,
+        "chats_present": true,
+        "diagnostics_include": [
+          "source_completeness_unknown"
+        ]
+      }
+    },
+    {
+      "id": "empty-as-claude",
+      "input": "cloud/empty/conversations.json",
+      "parse_options": {
+        "format": "claude"
+      },
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [],
+        "message_count": 0,
+        "chats_present": true,
+        "diagnostics_include": [
+          "source_completeness_unknown"
+        ]
+      }
+    },
+    {
+      "id": "empty-auto",
+      "input": "cloud/empty/conversations.json",
+      "expect": {
+        "reject": true,
+        "error_code": "format.ambiguous",
+        "reason": "An empty array requires an explicit source format."
+      }
+    },
+    {
+      "id": "filename-only",
+      "input": "cloud/invalid/unknown/conversations.json",
+      "expect": {
+        "reject": true,
+        "error_code": "format.unknown",
+        "reason": "An empty mapping node supplies no platform fingerprint."
+      }
+    },
+    {
+      "id": "manifest-only",
+      "input": "cloud/invalid/unknown/manifest.json",
+      "expect": {
+        "reject": true,
+        "error_code": "format.unknown",
+        "reason": "Generic manifest fields supply no platform fingerprint."
+      }
+    },
+    {
+      "id": "unknown-wrapper",
+      "input": "cloud/invalid/unknown-wrapper.zip",
+      "expect": {
+        "reject": true,
+        "error_code": "format.unknown",
+        "reason": "A nested archive outside a supported export layout cannot identify a source."
+      }
+    },
+    {
+      "id": "mixed-fingerprints",
+      "input": "cloud/invalid/overlapping-fingerprints.json",
+      "expect": {
+        "reject": true,
+        "reason": "A single record has both ChatGPT and Claude conversation evidence."
+      }
+    },
+    {
+      "id": "mixed-roots",
+      "input": "cloud/invalid/contradictory.zip",
+      "expect": {
+        "reject": true,
+        "reason": "A complete DeepSeek v3 index and an unrelated ChatGPT root contradict each other."
+      }
+    },
+    {
+      "id": "forced-wrong-format",
+      "input": "cloud/deepseek/conversations.json",
+      "parse_options": {
+        "format": "chatgpt"
+      },
+      "expect": {
+        "reject": true,
+        "reason": "Explicit selection still requires ChatGPT author and content evidence."
+      }
+    },
+    {
+      "id": "chatgpt-cycle",
+      "input": "cloud/invalid/chatgpt-cycle.json",
+      "expect": {
+        "reject": true,
+        "reason": "Following the parent of code-q returns to code-a and closes a cycle."
+      }
+    },
+    {
+      "id": "chatgpt-gap",
+      "input": "cloud/invalid/shard-gap.zip",
+      "expect": {
+        "reject": true,
+        "error_code": "input.missing_part",
+        "reason": "The sequence jumps from shard 000 to 002.",
+        "missing": [
+          "conversations-001.json"
+        ]
+      }
+    },
+    {
+      "id": "chatgpt-batches",
+      "input": "cloud/invalid/batches",
+      "expect": {
+        "reject": true,
+        "error_code": "input.ambiguous_set",
+        "reason": "Two separate export timestamps each start at part 1.",
+        "candidates": [
+          "Conversations__synthetic-chatgpt-1767225900-part-1.zip",
+          "Conversations__synthetic-chatgpt-1767312300-part-1.zip"
+        ]
+      }
+    },
+    {
+      "id": "deepseek-count",
+      "input": "cloud/invalid/deepseek-count.zip",
+      "expect": {
+        "reject": true,
+        "reason": "The index declares three messages in ds-hour. The session contains two."
+      }
+    },
+    {
+      "id": "deepseek-id",
+      "input": "cloud/invalid/deepseek-id.zip",
+      "expect": {
+        "reject": true,
+        "reason": "The index and path name ds-hour. The session identifies itself as other-session."
+      }
+    },
+    {
+      "id": "deepseek-invalid-index",
+      "input": "cloud/invalid/rejected-manifest.zip",
+      "expect": {
+        "reject": true,
+        "reason": "A recognized DeepSeek manifest has an object where the session index array is required."
+      }
+    },
+    {
+      "id": "deepseek-newer-version",
+      "input": "cloud/invalid/deepseek-future.zip",
+      "expect": {
+        "reject": true,
+        "error_code": "format.unsupported_version",
+        "reason": "The manifest announces an unsupported export version."
+      }
+    },
+    {
+      "id": "xai-duplicate-member",
+      "input": "cloud/invalid/xai-collision.zip",
+      "expect": {
+        "reject": true,
+        "reason": "Single and double slashes before sign resolve to the same asset name."
+      }
+    },
+    {
+      "id": "xai-slash-position",
+      "input": "cloud/invalid/xai-misplaced-slash.zip",
+      "expect": {
+        "reject": true,
+        "reason": "A doubled slash after an asset ID is outside the supported prefix exception."
+      }
+    },
+    {
+      "id": "x-account",
+      "input": "cloud/invalid/x-account.zip",
+      "expect": {
+        "reject": true,
+        "error_code": "format.unknown",
+        "reason": "An X account archive lacks Grok response records."
+      }
+    },
+    {
+      "id": "claude-volume-missing",
+      "input": "cloud/invalid/missing-volume",
+      "expect": {
+        "reject": true,
+        "error_code": "input.missing_part",
+        "reason": "Only the first of two manifest volumes is available locally.",
+        "missing": [
+          "conversations-001.zip"
+        ]
+      }
+    },
+    {
+      "id": "claude-volume-conflict",
+      "input": "cloud/invalid/conflict",
+      "expect": {
+        "reject": true,
+        "error_code": "input.conflict",
+        "reason": "The same message in consecutive volumes has different text.",
+        "conversation_id": "cc000000-0000-4000-8000-000000000001",
+        "message_id": "ce000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "unrelated-prefixes",
+      "input": "cloud/invalid/ambiguous",
+      "expect": {
+        "reject": true,
+        "error_code": "input.ambiguous_set",
+        "reason": "Two subdirectories each contain a complete conversation entry.",
+        "candidates": [
+          "north/conversations.json",
+          "south/conversations.json"
+        ]
+      }
+    },
+    {
+      "id": "explicit-subdirectory",
+      "input": "cloud/invalid/ambiguous/north",
+      "expect": {
+        "format": "claude",
+        "conversation_ids": [
+          "cc000000-0000-4000-8000-000000000002"
+        ],
+        "message_count": 2
+      }
+    }
+  ]
+}

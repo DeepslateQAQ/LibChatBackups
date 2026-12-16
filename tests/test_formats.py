@@ -1,12 +1,16 @@
-"""Schema, detection, migration and projection behavior."""
+"""Schema, detection, migration and projection behavior through the public API."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
+import uuid
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 
+import libchatbackups
 import pytest
 
 from backup_fixtures import (
@@ -20,11 +24,61 @@ from backup_fixtures import (
     MODEL,
     NODE1,
     PROVIDER,
+    RH_ASSISTANT,
     make_backup,
     read_observables,
 )
 
-from rikkelivo import archive, convert, rikkahub, schema
+Error = libchatbackups.LibChatBackupsError
+
+ROOM_VERSIONS = tuple(range(24, 36))
+DRIFT_VERSIONS = (1, 2, 3, 5, 6, 7, 8, 9)
+ROOM_LATEST = 35
+ROOM_LEGACY = 24
+KELIVO_DRIFT = 9
+# room_master_table row 42 for Room 35 in RikkaHub 3.4.0.
+ROOM_IDENTITY = "37b2c7f9be2f1c2ee4bb9841212d328e"
+
+
+@dataclass(frozen=True)
+class Converted:
+    path: Path
+    diagnostics: list[dict]
+    counts: dict
+
+    @property
+    def codes(self) -> set[str]:
+        return {item["code"] for item in self.diagnostics}
+
+    @property
+    def categories(self) -> set[str]:
+        return {item["category"] for item in self.diagnostics}
+
+    @property
+    def details(self) -> str:
+        return " ".join(item["detail"] for item in self.diagnostics)
+
+    @property
+    def losses(self) -> list[dict]:
+        return [item for item in self.diagnostics
+                if item["severity"] == "loss"]
+
+
+def _convert(source: Path, fmt: str, *, legacy: bool = False,
+             strict: bool = False, tmp_path: Path) -> Converted:
+    document = libchatbackups.parse(source)
+    try:
+        options = libchatbackups.WriteOptions(
+            format=fmt, legacy=legacy, strict=strict)
+        plan = libchatbackups.prepare(document, options)
+        try:
+            out = Path(tmp_path) / f"out-{fmt}-{int(legacy)}.zip"
+            libchatbackups.write(plan, out)
+            return Converted(out, list(plan.diagnostics), dict(plan.counts))
+        finally:
+            plan.close()
+    finally:
+        document.close()
 
 
 def _write_zip(path: Path, members: dict[str, bytes]) -> Path:
@@ -34,79 +88,96 @@ def _write_zip(path: Path, members: dict[str, bytes]) -> Path:
     return path
 
 
-def _convert(source: Path, app: str, *, legacy: bool = False,
-             tmp_path: Path):
-    target = convert.target_profile(app, legacy=legacy)  # type: ignore[arg-type]
-    out = tmp_path / f"out-{app}-{int(legacy)}.zip"
-    with convert.prepare_conversion(source, target) as plan:
-        convert.write_conversion(plan, out)
-        return out, plan
+def _members(path: Path) -> dict[str, bytes]:
+    with zipfile.ZipFile(path) as zf:
+        return {name: zf.read(name) for name in zf.namelist()}
 
 
-def _staged_db(zip_path: Path, tmp_path: Path) -> sqlite3.Connection:
-    staged = tmp_path / f"staged-{zip_path.stem}"
+def _payload_db(zip_path: Path, tmp_path: Path) -> Path:
+    """Unpack the produced database so plain sqlite3 can inspect it."""
     with zipfile.ZipFile(zip_path) as zf:
-        info = archive.validate_format(zf, archive.detect_archive(zf), staged)
-        assert info.kind
-    db = staged / "payload" / "rikka_hub.db"
-    if not db.exists():
-        db = staged / "payload" / "database" / "kelivo.db"
-    return sqlite3.connect(db)
+        for name in ("rikka_hub.db", "database/kelivo.db"):
+            if name in zf.namelist():
+                db = Path(tmp_path) / f"{zip_path.stem}-{name.split('/')[-1]}"
+                db.write_bytes(zf.read(name))
+                return db
+    raise AssertionError(f"no database in {zip_path.name}")
+
+
+def _settings_of(zip_path: Path) -> dict:
+    with zipfile.ZipFile(zip_path) as zf:
+        return json.loads(zf.read("settings.json"))
+
+
+def _kelivenc_header(version: int, size: int = 0) -> bytes:
+    return (b"KELIVENC" + bytes([version]) + bytes(16) + bytes(8)
+            + size.to_bytes(8, "big"))
 
 
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("version", schema.RH_VERSIONS)
+@pytest.mark.parametrize("version", ROOM_VERSIONS)
 def test_room_schema_creation_roundtrip(tmp_path, version):
-    path = tmp_path / f"room-{version}.db"
-    schema.create_room_database(path, version)
-    con = sqlite3.connect(path)
+    source = make_backup(tmp_path / f"room-{version}.zip", app="rikkahub",
+                         kind="rh", version=version)
+    result = _convert(source, "rikkahub", tmp_path=tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
-        schema.validate_room_database(con, version)
-        assert con.execute("PRAGMA user_version").fetchone()[0] == version
+        assert con.execute("PRAGMA user_version").fetchone()[0] == ROOM_LATEST
         identity = con.execute(
             "SELECT identity_hash FROM room_master_table WHERE id = 42"
         ).fetchone()[0]
-        assert identity == schema.rh_identity(version)
+        assert identity == ROOM_IDENTITY
+        assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert con.execute("PRAGMA foreign_key_check").fetchall() == []
     finally:
         con.close()
+    assert result.counts["conversation"] == 2
+    assert result.counts["message"] == 6
+    view = read_observables(result.path)
+    assert (view["conversations"], view["messages"]) == (2, 6)
+    assert view["selected_text"] == ANSWER_V2
 
 
-@pytest.mark.parametrize("version", schema.DRIFT_VERSIONS)
-def test_drift_schema_creation_roundtrip(tmp_path, version):
-    path = tmp_path / f"drift-{version}.db"
-    schema.create_drift_database(path, version)
-    con = sqlite3.connect(path)
+@pytest.mark.parametrize("schema_version", DRIFT_VERSIONS)
+def test_drift_schema_creation_roundtrip(tmp_path, schema_version):
+    archive_version = 2 if schema_version < 3 else 3
+    source = make_backup(tmp_path / f"drift-{schema_version}.zip",
+                         app="kelivo", kind="native",
+                         version=archive_version,
+                         schema_version=schema_version)
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
-        schema.validate_drift_database(con, version)
-        assert con.execute("PRAGMA user_version").fetchone()[0] == version
+        assert con.execute("PRAGMA user_version").fetchone()[0] == KELIVO_DRIFT
         assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert con.execute("PRAGMA foreign_key_check").fetchall() == []
     finally:
         con.close()
+    view = read_observables(result.path)
+    assert view["manifest_ok"] is True
+    assert (view["conversations"], view["messages"]) == (2, 6)
+    assert view["selected_text"] == ANSWER_V2
 
 
 def test_room_validation_rejects_unknown_schema(tmp_path):
-    path = tmp_path / "unknown.db"
-    schema.create_room_database(path, 31)
-    con = sqlite3.connect(path)
+    source = make_backup(tmp_path / "unknown-source.zip", app="rikkahub",
+                         kind="rh", version=31)
+    members = _members(source)
+    db = _payload_db(source, tmp_path)
+    con = sqlite3.connect(db)
     con.execute("PRAGMA user_version = 99")
     con.commit()
     con.close()
-    with pytest.raises(archive.UnsupportedArchiveError):
-        make_rh_with_db(tmp_path, path)
-
-
-def make_rh_with_db(tmp_path: Path, db: Path) -> None:
-    source = tmp_path / "wrong.zip"
-    with zipfile.ZipFile(source, "w") as zf:
-        zf.write(db, "rikka_hub.db")
-        zf.writestr("settings.json", json.dumps({"displaySetting": {}}))
-    with zipfile.ZipFile(source) as zf:
-        archive.validate_format(zf, archive.detect_archive(zf),
-                                tmp_path / "staging")
+    members["rikka_hub.db"] = db.read_bytes()
+    broken = _write_zip(tmp_path / "unknown.zip", members)
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(broken)
+    assert caught.value.code == "format.unsupported_version"
 
 
 # ---------------------------------------------------------------------------
@@ -114,70 +185,89 @@ def make_rh_with_db(tmp_path: Path, db: Path) -> None:
 # ---------------------------------------------------------------------------
 
 def test_detect_mutually_exclusive_markers(tmp_path):
-    source = _write_zip(tmp_path / "both.zip", {
-        "rikka_hub.db": b"x", "chats.json": b"{}",
-        "settings.json": b"{}",
-    })
-    with zipfile.ZipFile(source) as zf:
-        with pytest.raises(archive.ArchiveError, match="多种聊天数据格式"):
-            archive.detect_archive(zf)
+    source = make_backup(tmp_path / "rh.zip", app="rikkahub", kind="rh",
+                         version=31)
+    members = _members(source)
+    members["chats.json"] = b"{}"
+    both = _write_zip(tmp_path / "both.zip", members)
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(both)
+    assert caught.value.code == "format.ambiguous"
 
 
 def test_unknown_settings_only_is_not_corruption(tmp_path):
-    source = _write_zip(tmp_path / "bare.zip", {
-        "settings.json": b"{}",
-    })
-    with pytest.raises(archive.UnsupportedArchiveError,
-                       match="信息不足"):
-        archive.inspect_backup(source)
+    source = _write_zip(tmp_path / "bare.zip", {"settings.json": b"{}"})
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(source)
+    assert caught.value.code == "format.unknown"
 
 
-def test_encrypted_magic_rejected(tmp_path):
-    source = tmp_path / "locked.kbackup"
-    source.write_bytes(b"KELIVENC" + b"\x00" * 32)
-    with pytest.raises(archive.UnsupportedArchiveError, match="加密"):
-        archive.inspect_backup(source)
+def test_encrypted_backup_requires_password(tmp_path):
+    locked = tmp_path / "locked.kbackup"
+    locked.write_bytes(_kelivenc_header(3) + bytes(16))
+    hits = libchatbackups.detect(locked)
+    assert any(item["requires_password"] for item in hits)
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(locked)
+    assert caught.value.code == "password.required"
+    options = libchatbackups.ParseOptions(password="wrong-password")
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(locked, options)
+    assert caught.value.code == "password.invalid_or_corrupt"
+
+
+def test_unsupported_encryption_version_is_rejected(tmp_path):
+    locked = tmp_path / "v1.kbackup"
+    locked.write_bytes(_kelivenc_header(1) + bytes(16))
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(locked)
+    assert caught.value.code == "format.unsupported_version"
 
 
 def test_duplicate_and_absolute_entries_rejected(tmp_path):
-    for name, member in (("dup.zip", "same.txt"),):
-        with zipfile.ZipFile(tmp_path / name, "w") as zf:
-            zf.writestr("settings.json", "{}")
-            zf.writestr(member, "a")
-            zf.writestr(member, "b")
-    with zipfile.ZipFile(tmp_path / "dup.zip") as zf:
-        with pytest.raises(archive.ArchiveError, match="重复"):
-            archive.detect_archive(zf)
+    duplicate = tmp_path / "dup.zip"
+    with zipfile.ZipFile(duplicate, "w") as zf:
+        zf.writestr("settings.json", "{}")
+        zf.writestr("same.txt", "a")
+        zf.writestr("same.txt", "b")
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(duplicate)
+    assert caught.value.code == "archive.duplicate"
     absolute = _write_zip(tmp_path / "abs.zip", {
         "settings.json": b"{}", "/etc/passwd": b"x"})
-    with zipfile.ZipFile(absolute) as zf:
-        with pytest.raises(archive.ArchiveError, match="绝对路径"):
-            archive.detect_archive(zf)
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(absolute)
+    assert caught.value.code == "archive.unsafe_path"
 
 
 def test_wal_without_database_is_rejected(tmp_path):
     source = _write_zip(tmp_path / "wal.zip", {
         "rikka_hub-wal": b"", "settings.json": b"{}"})
-    with zipfile.ZipFile(source) as zf:
-        with pytest.raises(archive.ArchiveError, match="WAL"):
-            archive.detect_archive(zf)
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(source)
+    assert caught.value.code == "input.conflict"
 
 
 def test_rh_wal_transaction_is_imported(tmp_path):
+    source = make_backup(tmp_path / "rh31.zip", app="rikkahub", kind="rh",
+                         version=31)
+    members = _members(source)
     db = tmp_path / "rikka_hub.db"
-    schema.create_room_database(db, 31)
+    db.write_bytes(members["rikka_hub.db"])
+    wal_conversation = "88888888-8888-4888-8888-888888888881"
+    wal_node = "88888888-8888-4888-8888-888888888882"
     con = sqlite3.connect(db)
     con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA wal_autocheckpoint=0")
     con.execute(
         "INSERT INTO ConversationEntity (id,assistant_id,title,nodes,"
         "create_at,update_at) VALUES (?,?,?,?,?,?)",
-        (CONV1, rikkahub.DEFAULT_ASSISTANT_ID, "wal", "[]", 1, 2))
+        (wal_conversation, RH_ASSISTANT, "wal", "[]", 1, 2))
     con.execute(
         "INSERT INTO message_node (id,conversation_id,node_index,messages,"
         "select_index) VALUES (?,?,?,?,?)",
-        (NODE1, CONV1, 0, json.dumps([{
-            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", "role": "user",
+        (wal_node, wal_conversation, 0, json.dumps([{
+            "id": "88888888-8888-4888-8888-888888888883", "role": "user",
             "parts": [{"type": "text", "text": "wal-visible"}],
             "annotations": [], "createdAt": "2026-01-01T00:00:00.000",
             "finishedAt": None, "modelId": None, "usage": None,
@@ -187,98 +277,101 @@ def test_rh_wal_transaction_is_imported(tmp_path):
     wal = Path(str(db) + "-wal").read_bytes()
     con.close()
     assert b"wal-visible" not in main
-    source = tmp_path / "wal-backed.zip"
-    with zipfile.ZipFile(source, "w") as zf:
-        zf.writestr("rikka_hub.db", main)
-        zf.writestr("rikka_hub-wal", wal)
-        zf.writestr("settings.json", "{}")
-    out, _plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    view = read_observables(out)
-    assert (view["conversations"], view["messages"]) == (1, 1)
+    members["rikka_hub.db"] = main
+    members["rikka_hub-wal"] = wal
+    backed = _write_zip(tmp_path / "wal-backed.zip", members)
+    result = _convert(backed, "rikkahub", tmp_path=tmp_path)
+    view = read_observables(result.path)
+    assert (view["conversations"], view["messages"]) == (3, 7)
 
 
 def test_simple_tokenizer_source_reads_ordinary_tables(tmp_path):
+    source = make_backup(tmp_path / "simple-source.zip", app="rikkahub",
+                         kind="rh", version=31)
+    members = _members(source)
     db = tmp_path / "rikka_hub.db"
-    schema.create_room_database(db, 31)
+    db.write_bytes(members["rikka_hub.db"])
     con = sqlite3.connect(db)
     con.execute("PRAGMA writable_schema=ON")
     con.execute("UPDATE sqlite_master SET sql=replace(sql,'unicode61','simple')"
                 " WHERE name='message_fts'")
     con.execute("PRAGMA writable_schema=OFF")
-    con.execute(
-        "INSERT INTO ConversationEntity (id,assistant_id,title,nodes,"
-        "create_at,update_at) VALUES (?,?,?,?,?,?)",
-        (CONV1, rikkahub.DEFAULT_ASSISTANT_ID, "fts", "[]", 1, 2))
     con.commit()
     con.close()
-    source = tmp_path / "simple.zip"
-    with zipfile.ZipFile(source, "w") as zf:
-        zf.write(db, "rikka_hub.db")
-        zf.writestr("settings.json", "{}")
-    out, plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    codes = {item.code for item in plan.diagnostics}
-    if not schema.probe_fts().simple:
-        assert "search_tokenizer_changed" in codes
-    with zipfile.ZipFile(out) as zf:
-        inner = zf.read("rikka_hub.db")
-    local = tmp_path / "output.db"
-    local.write_bytes(inner)
-    con = sqlite3.connect(local)
+    members["rikka_hub.db"] = db.read_bytes()
+    simple = _write_zip(tmp_path / "simple.zip", members)
+    result = _convert(simple, "rikkahub", tmp_path=tmp_path)
+    out_db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(out_db)
     try:
         assert con.execute(
-            "SELECT COUNT(*) FROM ConversationEntity").fetchone()[0] == 1
+            "SELECT COUNT(*) FROM ConversationEntity").fetchone()[0] == 2
         fts_sql = con.execute(
             "SELECT sql FROM sqlite_master WHERE name='message_fts'"
         ).fetchone()[0]
-        assert ("unicode61" in fts_sql) or ("simple" in fts_sql)
     finally:
         con.close()
+    uses_simple = "tokenize = 'simple'" in fts_sql
+    assert uses_simple or "unicode61" in fts_sql
+    assert ("search_tokenizer_changed" in result.codes) == (not uses_simple)
 
 
 def test_manifest_hash_mismatch_rejected(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
     # Replace the database with different bytes without updating the manifest.
-    with zipfile.ZipFile(source) as zf:
-        members = {name: zf.read(name) for name in zf.namelist()}
+    members = _members(source)
     members["database/kelivo.db"] = members["database/kelivo.db"] + b"\x00"
     broken = _write_zip(tmp_path / "broken.zip", members)
-    with zipfile.ZipFile(broken) as zf:
-        with pytest.raises(archive.ArchiveError, match="SHA256|大小"):
-            archive.validate_format(zf, archive.detect_archive(zf),
-                                    tmp_path / "staging")
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(broken)
+    assert caught.value.code == "input.invalid"
+    assert "SHA-256" in caught.value.message
 
 
 def test_manifest_counts_must_match_database(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
-    with zipfile.ZipFile(source) as zf:
-        members = {name: zf.read(name) for name in zf.namelist()}
+    members = _members(source)
     manifest = json.loads(members.pop("manifest.json"))
     manifest["database"]["messageCount"] = 99
     members["manifest.json"] = json.dumps(manifest).encode()
     broken = _write_zip(tmp_path / "bad-count.zip", members)
-    with zipfile.ZipFile(broken) as zf:
-        with pytest.raises(archive.ArchiveError, match="计数"):
-            archive.validate_format(zf, archive.detect_archive(zf),
-                                    tmp_path / "staging")
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(broken)
+    assert caught.value.code == "input.invalid"
+    assert "counts" in caught.value.message
 
 
 # ---------------------------------------------------------------------------
 # RikkaHub native migrations
 # ---------------------------------------------------------------------------
 
-def test_rh_24_to_31_migrates_memory_usage_and_consolidation(tmp_path):
+def test_rh_database_without_settings_is_kept(tmp_path):
+    source = make_backup(tmp_path / "rh.zip", app="rikkahub", kind="rh",
+                         version=31)
+    members = _members(source)
+    members.pop("settings.json")
+    chat_only = _write_zip(tmp_path / "chat-only.zip", members)
+    result = _convert(chat_only, "rikkahub", tmp_path=tmp_path)
+    with zipfile.ZipFile(result.path) as zf:
+        names = zf.namelist()
+    assert "settings.json" not in names
+    view = read_observables(result.path)
+    assert view["settings_present"] is False
+    assert view["schema_version"] == ROOM_LATEST
+    assert (view["conversations"], view["messages"]) == (2, 6)
+
+
+def test_rh_24_to_35_migrates_memory_usage_and_consolidation(tmp_path):
     source = make_backup(tmp_path / "rh24.zip", app="rikkahub", kind="rh",
                          version=24)
-    out, plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    view = read_observables(out)
-    assert view["schema_version"] == 31
+    result = _convert(source, "rikkahub", tmp_path=tmp_path)
+    view = read_observables(result.path)
+    assert view["schema_version"] == ROOM_LATEST
     assert "/profile.md" in view["memory_paths"]
     assert "CHAT" in view["usage_sources"]
-    with zipfile.ZipFile(out) as zf:
-        db = tmp_path / "out.db"
-        db.write_bytes(zf.read("rikka_hub.db"))
+    db = _payload_db(result.path, tmp_path)
     con = sqlite3.connect(db)
     try:
         consolidation = con.execute(
@@ -293,48 +386,42 @@ def test_rh_24_to_31_migrates_memory_usage_and_consolidation(tmp_path):
         assert "- [stated] legacy memory one" in profile
     finally:
         con.close()
-    codes = {item.code for item in plan.diagnostics}
-    assert "usage_history_reconstructed" in codes
+    assert "usage_history_reconstructed" in result.codes
 
 
-def test_rh_31_to_24_downgrades_and_reports(tmp_path):
-    source = make_backup(tmp_path / "rh31.zip", app="rikkahub", kind="rh",
-                         version=31)
-    out, plan = _convert(source, "rikkahub", legacy=True, tmp_path=tmp_path)
-    view = read_observables(out)
-    assert view["schema_version"] == 24
-    with zipfile.ZipFile(out) as zf:
+def test_rh_35_to_24_downgrades_and_reports(tmp_path):
+    source = make_backup(tmp_path / "rh35.zip", app="rikkahub", kind="rh",
+                         version=ROOM_LATEST)
+    result = _convert(source, "rikkahub", legacy=True, tmp_path=tmp_path)
+    view = read_observables(result.path)
+    assert view["schema_version"] == ROOM_LEGACY
+    with zipfile.ZipFile(result.path) as zf:
         names = zf.namelist()
-        db = tmp_path / "out24.db"
-        db.write_bytes(zf.read("rikka_hub.db"))
     assert not any(name.startswith("media_creation/") for name in names)
+    db = _payload_db(result.path, tmp_path)
     con = sqlite3.connect(db)
     try:
         memory = con.execute("SELECT content FROM MemoryEntity").fetchall()
-        assert any("/profile.md" not in row[0] for row in memory)
-        assert memory
+        assert any("profile text" in row[0] for row in memory)
         tables = {row[0] for row in con.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
         assert "memory_file" not in tables
         assert "usage_record" not in tables
     finally:
         con.close()
-    details = " ".join(item.detail for item in plan.diagnostics)
-    assert "媒体创作" in details
-    codes = {item.code for item in plan.diagnostics}
-    assert "unsupported_data" in codes
-    assert "historical_type_normalized" in codes
+    assert "unsupported_data" in result.codes
+    assert {"media_creation_record", "translation_history",
+            "usage_record"} <= result.categories
 
 
-def test_rh_same_version_preserves_all_entities(tmp_path):
-    source = make_backup(tmp_path / "rh31.zip", app="rikkahub", kind="rh",
-                         version=31)
-    out, _plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    with zipfile.ZipFile(out) as zf:
-        db = tmp_path / "same.db"
-        db.write_bytes(zf.read("rikka_hub.db"))
+def test_rh_native_roundtrip_preserves_all_entities(tmp_path):
+    source = make_backup(tmp_path / "rh35.zip", app="rikkahub", kind="rh",
+                         version=ROOM_LATEST)
+    result = _convert(source, "rikkahub", tmp_path=tmp_path)
+    with zipfile.ZipFile(result.path) as zf:
         names = set(zf.namelist())
     assert "media_creation/fixture.png" in names
+    db = _payload_db(result.path, tmp_path)
     con = sqlite3.connect(db)
     try:
         assert con.execute("SELECT COUNT(*) FROM favorites").fetchone()[0] == 1
@@ -354,6 +441,9 @@ def test_rh_same_version_preserves_all_entities(tmp_path):
             (NODE1,)).fetchone()
         messages = json.loads(node[0])
         assert messages[node[1]]["parts"][1]["text"] == ANSWER_V2
+        assert len(messages) == 3
+        assert [message["parts"][0]["text"] for message in (messages[0], messages[2])] == [
+            "answer-v0", "answer-v5"]
     finally:
         con.close()
 
@@ -365,15 +455,15 @@ def test_rh_same_version_preserves_all_entities(tmp_path):
 def test_json1_ordinal_selection(tmp_path):
     source = make_backup(tmp_path / "json1.zip", app="kelivo", kind="json",
                          version=1)
-    out, _plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    assert read_observables(out)["selected_text"] == ANSWER_V2
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    assert read_observables(result.path)["selected_text"] == ANSWER_V2
 
 
 def test_json2_actual_selection(tmp_path):
     source = make_backup(tmp_path / "json2.zip", app="cuplivo", kind="json",
                          version=2)
-    out, _plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    assert read_observables(out)["selected_text"] == ANSWER_V2
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    assert read_observables(result.path)["selected_text"] == ANSWER_V2
 
 
 def test_ambiguous_single_token_selection_is_rejected(tmp_path):
@@ -410,15 +500,64 @@ def test_ambiguous_single_token_selection_is_rejected(tmp_path):
         "settings.json": json.dumps({"theme_v1": "dark"}).encode(),
         "chats.json": json.dumps(document).encode(),
     })
-    with pytest.raises(archive.ArchiveError, match="选择意义不明确"):
-        _convert(source, "kelivo", tmp_path=tmp_path)
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(source)
+    assert caught.value.code == "format.ambiguous"
+
+
+def test_json1_projection_keeps_a_sparse_last_revision_selected(tmp_path):
+    source = make_backup(tmp_path / "json2.zip", app="cuplivo", kind="json", version=2)
+    members = _members(source)
+    doc = json.loads(members["chats.json"])
+    doc["conversations"][0]["versionSelections"] = {"k-group-1": 5}
+    members["chats.json"] = json.dumps(doc).encode()
+    source = _write_zip(tmp_path / "sparse.zip", members)
+    result = _convert(source, "kelivo", legacy=True, tmp_path=tmp_path)
+    assert read_observables(result.path)["selected_text"] == "answer-v5"
+    assert "revision numbers" in result.categories
+    restored = _convert(result.path, "kelivo", tmp_path=tmp_path)
+    assert read_observables(restored.path)["selected_text"] == "answer-v5"
+
+
+def test_legacy_conversion_rejects_another_conversations_message(tmp_path):
+    source = make_backup(tmp_path / "json1.zip", app="kelivo", kind="json", version=1)
+    members = _members(source)
+    doc = json.loads(members["chats.json"])
+    doc["conversations"][1]["messageIds"].append(KMSG_A2)
+    members["chats.json"] = json.dumps(doc).encode()
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(_write_zip(tmp_path / "wrong-owner.zip", members))
+    assert caught.value.code == "input.conflict"
+
+
+def test_legacy_cuplivo_ledger_and_wire_fields(tmp_path):
+    source = make_backup(tmp_path / "source.zip", app="kelivo", kind="native",
+                         version=3, schema_version=3)
+    legacy = _convert(source, "cuplivo", legacy=True, tmp_path=tmp_path)
+    members = _members(legacy.path)
+    doc = json.loads(members["chats.json"])
+    assert "deleted.json" not in doc
+    assert doc["conversations"][0]["chatModelProvider"] == KPROVIDER
+    assert doc["conversations"][0]["chatModelId"] == "gpt-x"
+    by_id = {row["id"]: row for row in doc["messages"]}
+    assert by_id[KMSG_A2]["finishUsage"]["completionTokens"] == 2
+    assert by_id[KMSG_A2]["timestamp"].endswith(".000002Z")
+    assert all("_marker" not in part for part in by_id["k-a2b"]["parts"])
+    ledger = json.loads(members["deleted.json"])
+    ledger["message"] = ["gone"]
+    members["deleted.json"] = json.dumps(ledger).encode()
+    modified = _write_zip(tmp_path / "with-deletion.zip", members)
+    (tmp_path / "again").mkdir()
+    restored = _convert(modified, "cuplivo", legacy=True, tmp_path=tmp_path / "again")
+    assert json.loads(_members(restored.path)["deleted.json"]) == ledger
 
 
 def test_jsonl_tool_and_signature_survive(tmp_path):
     source = make_backup(tmp_path / "jsonl.zip", app="cuplivo", kind="jsonl",
                          version=2)
-    out, _plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    con = _staged_db(out, tmp_path)
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
         tool = con.execute(
             "SELECT payload FROM message_part_rows WHERE revision_id=? "
@@ -433,51 +572,49 @@ def test_jsonl_tool_and_signature_survive(tmp_path):
 
 
 def test_forward_compatible_archive_is_projected(tmp_path):
+    future_schema = max(DRIFT_VERSIONS) + 1
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
-    with zipfile.ZipFile(source) as zf:
-        members = {name: zf.read(name) for name in zf.namelist()}
+    members = _members(source)
     manifest = json.loads(members.pop("manifest.json"))
     db_path = tmp_path / "future.db"
     db_path.write_bytes(members["database/kelivo.db"])
     con = sqlite3.connect(db_path)
     con.execute("CREATE TABLE future_extension (id TEXT)")
     con.execute("INSERT INTO future_extension VALUES ('x')")
-    con.execute("PRAGMA user_version = 4")
+    con.execute(f"PRAGMA user_version = {future_schema}")
     con.commit()
     con.close()
     members["database/kelivo.db"] = db_path.read_bytes()
-    manifest["database"]["schemaVersion"] = 4
+    manifest["database"]["schemaVersion"] = future_schema
     manifest["database"]["minimumReadableSchemaVersion"] = 2
     manifest["entries"]["database/kelivo.db"] = {
         "bytes": len(members["database/kelivo.db"]),
-        "sha256": __import__("hashlib").sha256(
+        "sha256": hashlib.sha256(
             members["database/kelivo.db"]).hexdigest(),
     }
     members["manifest.json"] = json.dumps(manifest).encode()
     future = _write_zip(tmp_path / "future.zip", members)
-    out, plan = _convert(future, "kelivo", tmp_path=tmp_path)
-    view = read_observables(out)
-    assert view["schema_version"] == 3
+    result = _convert(future, "kelivo", tmp_path=tmp_path)
+    view = read_observables(result.path)
+    assert view["schema_version"] == KELIVO_DRIFT
     assert view["conversations"] == 2
-    codes = {item.code for item in plan.diagnostics}
-    assert "forward_extensions_dropped" in codes
+    assert "forward_extensions_dropped" in result.codes
+    assert "forward_rows_dropped" in result.codes
 
 
 def test_future_archive_without_declaration_is_rejected(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
-    with zipfile.ZipFile(source) as zf:
-        members = {name: zf.read(name) for name in zf.namelist()}
+    members = _members(source)
     manifest = json.loads(members.pop("manifest.json"))
     manifest["formatVersion"] = 9
     manifest.pop("minimumReadableFormatVersion", None)
     members["manifest.json"] = json.dumps(manifest).encode()
     future = _write_zip(tmp_path / "future.zip", members)
-    with zipfile.ZipFile(future) as zf:
-        with pytest.raises(archive.UnsupportedArchiveError, match="无法"):
-            archive.validate_format(zf, archive.detect_archive(zf),
-                                    tmp_path / "staging")
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(future)
+    assert caught.value.code == "format.unsupported_version"
 
 
 # ---------------------------------------------------------------------------
@@ -487,21 +624,24 @@ def test_future_archive_without_declaration_is_rejected(tmp_path):
 def test_rh_to_kelivo_preserves_parts_selection_and_memory(tmp_path):
     source = make_backup(tmp_path / "rh31.zip", app="rikkahub", kind="rh",
                          version=31)
-    out, plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    view = read_observables(out)
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    view = read_observables(result.path)
     assert view["selected_text"] == ANSWER_V2
-    con = _staged_db(out, tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
-        selections = json.loads(con.execute(
-            "SELECT version_selections_json FROM conversation_rows LIMIT 1"
-        ).fetchone()[0])
+        row = con.execute(
+            "SELECT version_selections_json FROM conversation_rows WHERE id=?",
+            (CONV1,)).fetchone()
+        assert row is not None
+        selections = json.loads(row[0])
         selected_version = selections[NODE1]
         parts = con.execute(
             "SELECT kind, payload FROM message_part_rows WHERE revision_id IN "
             "(SELECT id FROM message_rows WHERE conversation_id=? AND "
             "group_id=? AND version=?) ORDER BY ordinal",
             (CONV1, NODE1, selected_version)).fetchall()
-        assert [kind for kind, _payload in parts] == [
+        assert [kind for kind, _ in parts] == [
             "reasoning", "text", "tool_call", "image"]
         assert parts[1][1] == ANSWER_V2
         tool = json.loads(parts[2][1])
@@ -522,21 +662,21 @@ def test_rh_to_kelivo_preserves_parts_selection_and_memory(tmp_path):
         ).fetchall()
         assert len(workspaces) == 1
         payload = json.loads(workspaces[0][0])
-        assert payload["hostPath"] is None
+        assert payload.get("hostPath") is None
         assert payload["kind"] == "managed"
     finally:
         con.close()
-    codes = {item.code for item in plan.diagnostics}
-    assert "workspace_metadata_only" in codes
+    assert "workspace_metadata_only" in result.codes
 
 
 def test_kelivo_to_rh_memory_permissions_and_selection(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
-    out, _plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    view = read_observables(out)
+    result = _convert(source, "rikkahub", tmp_path=tmp_path)
+    view = read_observables(result.path)
     assert view["selected_text"] == ANSWER_V2
-    con = _staged_db(out, tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
         profile = con.execute(
             "SELECT content FROM memory_file WHERE path='/profile.md'"
@@ -571,17 +711,18 @@ def test_kelivo_to_rh_memory_permissions_and_selection(tmp_path):
 def test_kelivo_to_rh_message_ids_are_uuids(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
-    out, _plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    con = _staged_db(out, tmp_path)
+    result = _convert(source, "rikkahub", tmp_path=tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
         for row in con.execute("SELECT messages FROM message_node"):
             for message in json.loads(row[0]):
-                assert rikkahub.is_uuid(message["id"])
+                uuid.UUID(message["id"])
                 assert message["id"] == message["id"].lower()
         conversation = con.execute(
             "SELECT id, assistant_id FROM ConversationEntity").fetchall()
-        assert all(rikkahub.is_uuid(row[0]) for row in conversation)
-        assert all(rikkahub.is_uuid(row[1]) for row in conversation)
+        assert all(uuid.UUID(row[0]) for row in conversation)
+        assert all(uuid.UUID(row[1]) for row in conversation)
     finally:
         con.close()
 
@@ -589,8 +730,9 @@ def test_kelivo_to_rh_message_ids_are_uuids(tmp_path):
 def test_group_chat_is_linearized_with_speaker_reference(tmp_path):
     source = make_backup(tmp_path / "group.zip", app="cuplivo",
                          kind="json", version=2, variant="group")
-    out, plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    con = _staged_db(out, tmp_path)
+    result = _convert(source, "rikkahub", tmp_path=tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
         selected_texts = []
         for row in con.execute("SELECT messages, select_index FROM message_node"):
@@ -602,33 +744,30 @@ def test_group_chat_is_linearized_with_speaker_reference(tmp_path):
         con.close()
     assert any(text.startswith("> **") and "answer-v2" in text
                for text in selected_texts)
-    details = " ".join(item.detail for item in plan.diagnostics)
-    assert "发送者引用" in details
+    assert "unsupported_data" in result.codes
+    assert "group chat" in result.categories
 
 
 def test_workspace_files_are_not_installed_into_rh(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
-    out, plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    with zipfile.ZipFile(out) as zf:
+    result = _convert(source, "rikkahub", tmp_path=tmp_path)
+    with zipfile.ZipFile(result.path) as zf:
         names = zf.namelist()
     assert not any(name.startswith("workspaces/") for name in names)
     assert any(name.startswith("skills/") for name in names)
-    codes = {item.code for item in plan.diagnostics}
-    assert "workspace_metadata_only" in codes
+    assert "workspace_metadata_only" in result.codes
 
 
 def test_media_and_translation_drop_are_reported(tmp_path):
     source = make_backup(tmp_path / "rh31.zip", app="rikkahub", kind="rh",
                          version=31)
-    out, plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    with zipfile.ZipFile(out) as zf:
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    with zipfile.ZipFile(result.path) as zf:
         names = zf.namelist()
     assert not any(name.startswith("media_creation/") for name in names)
-    categories = {item.category for item in plan.diagnostics}
-    assert "media creation" in categories
-    assert "translation history" in categories
-    assert "usage ledger" in categories
+    assert {"media creation", "translation_history",
+            "usage"} <= result.categories
 
 
 # ---------------------------------------------------------------------------
@@ -637,26 +776,16 @@ def test_media_and_translation_drop_are_reported(tmp_path):
 
 def _rh_settings_source(tmp_path: Path, providers: list[dict],
                         assistants: list[dict]) -> Path:
-    db = tmp_path / "rikka_hub.db"
-    schema.create_room_database(db, 31)
-    con = sqlite3.connect(db)
-    con.execute(
-        "INSERT INTO ConversationEntity (id,assistant_id,title,nodes,"
-        "create_at,update_at) VALUES (?,?,?,?,?,?)",
-        (CONV1, assistants[0]["id"] if assistants else
-         rikkahub.DEFAULT_ASSISTANT_ID, "T", "[]", 1, 2))
-    con.commit()
-    con.close()
-    source = tmp_path / "settings-source.zip"
-    with zipfile.ZipFile(source, "w") as zf:
-        zf.write(db, "rikka_hub.db")
-        zf.writestr("settings.json", json.dumps({
-            "displaySetting": {}, "providers": providers,
-            "assistants": assistants, "mcpServers": [], "quickMessages": [],
-            "modeInjections": [], "lorebooks": [], "searchServices": [],
-            "ttsProviders": [], "asrProviders": [], "assistantTags": [],
-        }))
-    return source
+    base = make_backup(tmp_path / "base-rh.zip", app="rikkahub", kind="rh",
+                       version=ROOM_LATEST)
+    members = _members(base)
+    members["settings.json"] = json.dumps({
+        "displaySetting": {}, "providers": providers,
+        "assistants": assistants, "mcpServers": [], "quickMessages": [],
+        "modeInjections": [], "lorebooks": [], "searchServices": [],
+        "ttsProviders": [], "asrProviders": [], "assistantTags": [],
+    }).encode()
+    return _write_zip(tmp_path / "settings-source.zip", members)
 
 
 def test_chatgpt_account_maps_between_native_types(tmp_path):
@@ -677,8 +806,9 @@ def test_chatgpt_account_maps_between_native_types(tmp_path):
         "enableMemory": False, "localTools": [], "customHeaders": [],
         "customBodies": [], "presetMessages": [],
     }])
-    out, _plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    con = _staged_db(out, tmp_path)
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
         row = con.execute(
             "SELECT payload FROM provider_rows WHERE provider_key=?",
@@ -695,9 +825,8 @@ def test_chatgpt_account_maps_between_native_types(tmp_path):
     finally:
         con.close()
     # Round-trip back to RikkaHub keeps the native account shape.
-    back, _ = _convert(out, "rikkahub", tmp_path=tmp_path)
-    with zipfile.ZipFile(back) as zf:
-        settings_payload = json.loads(zf.read("settings.json"))
+    back = _convert(result.path, "rikkahub", tmp_path=tmp_path)
+    settings_payload = _settings_of(back.path)
     provider_out = settings_payload["providers"][0]
     assert provider_out["type"] == "chatgpt"
     credential = provider_out["credential"]
@@ -719,8 +848,9 @@ def test_grok_signed_out_provider_keeps_models(tmp_path):
         "enableMemory": False, "localTools": [], "customHeaders": [],
         "customBodies": [], "presetMessages": [],
     }])
-    out, _plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    con = _staged_db(out, tmp_path)
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
         payload = json.loads(con.execute(
             "SELECT payload FROM provider_rows").fetchone()[0])
@@ -760,9 +890,8 @@ def test_requires_login_is_not_activated_in_rh(tmp_path):
     source = _write_zip(tmp_path / "login.zip", {
         "settings.json": json.dumps(settings_payload).encode(),
     })
-    out, _plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    with zipfile.ZipFile(out) as zf:
-        settings_out = json.loads(zf.read("settings.json"))
+    result = _convert(source, "rikkahub", tmp_path=tmp_path)
+    settings_out = _settings_of(result.path)
     provider = settings_out["providers"][0]
     assert provider["type"] == "chatgpt"
     assert provider["credential"] is None
@@ -787,22 +916,20 @@ def test_legacy_rh_has_no_account_providers(tmp_path):
         "enableMemory": False, "localTools": [], "customHeaders": [],
         "customBodies": [], "presetMessages": [],
     }])
-    out, plan = _convert(source, "rikkahub", legacy=True, tmp_path=tmp_path)
-    with zipfile.ZipFile(out) as zf:
-        settings_payload = json.loads(zf.read("settings.json"))
+    result = _convert(source, "rikkahub", legacy=True, tmp_path=tmp_path)
+    settings_payload = _settings_of(result.path)
     assert settings_payload["providers"] == []
     assistants = settings_payload["assistants"]
     assert assistants[0]["chatModelId"] is None
-    details = " ".join(item.detail for item in plan.diagnostics)
-    assert "账号型提供商" in details
+    assert "unsupported_data" in result.codes
+    assert "provider" in result.categories
 
 
 def test_kelivo_feature_keys_and_presets(tmp_path):
     source = make_backup(tmp_path / "rh31.zip", app="rikkahub", kind="rh",
                          version=31)
-    out, _plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    with zipfile.ZipFile(out) as zf:
-        settings_json = json.loads(zf.read("settings.json"))
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    settings_json = _settings_of(result.path)
     assistants = json.loads(settings_json["assistants_v1"])
     assert isinstance(assistants[0]["presetMessages"], list)
     assert assistants[0]["presetMessages"][0]["content"] == "preset hello"
@@ -812,6 +939,23 @@ def test_kelivo_feature_keys_and_presets(tmp_path):
     assert settings_json["translate_prompt_v1"].startswith("Translate for")
     assert "{{" not in settings_json["translate_prompt_v1"]
     assert settings_json["per_chat_model_enabled_v1"] is True
+
+
+def test_strict_conversion_refuses_lossy_output_without_publishing(tmp_path):
+    source = make_backup(tmp_path / "rh31.zip", app="rikkahub", kind="rh",
+                         version=31)
+    target = tmp_path / "strict-output.zip"
+    options = libchatbackups.WriteOptions(format="kelivo", strict=True)
+    with pytest.raises(Error) as caught:
+        libchatbackups.convert(source, options, output=target)
+    assert caught.value.code == "convert.lossy"
+    assert any(item["severity"] == "loss"
+               for item in caught.value.diagnostics)
+    assert not target.exists()
+    # The same conversion previews its losses and publishes without loss blocking.
+    result = _convert(source, "kelivo", strict=False, tmp_path=tmp_path)
+    assert result.losses
+    assert result.path.exists()
 
 
 # ---------------------------------------------------------------------------
@@ -829,26 +973,32 @@ def test_settings_only_never_creates_database(tmp_path, app, kind, version,
                          settings_only=True)
     for target_app in ("rikkahub", "kelivo", "cuplivo"):
         for legacy in (False, True):
-            out, _plan = _convert(source, target_app, legacy=legacy,
-                                  tmp_path=tmp_path)
-            view = read_observables(out)
-            assert view["database_present"] is False
+            result = _convert(source, target_app, legacy=legacy,
+                              tmp_path=tmp_path)
+            view = read_observables(result.path)
             assert (view["conversations"], view["messages"]) == (0, 0)
-            with zipfile.ZipFile(out) as zf:
+            with zipfile.ZipFile(result.path) as zf:
                 names = zf.namelist()
-                assert "rikka_hub.db" not in names
-                assert "database/kelivo.db" not in names
                 if "manifest.json" in names:
                     manifest = json.loads(zf.read("manifest.json"))
                     assert manifest["payloadKind"] == "settings-only"
                     assert "database" not in manifest
+                if target_app != "rikkahub":
+                    assert "database/kelivo.db" not in names
+                # A Room source has no standalone database records, and
+                # Kelivo-family targets store every kept domain in settings.
+                # Room targets may need a database for foreign non-chat
+                # records such as workspaces, but never for chats.
+                if app == "rikkahub" or target_app != "rikkahub":
+                    assert "rikka_hub.db" not in names
+                    assert view["database_present"] is False
 
 
 def test_native_manifest_business_ids_match_settings(tmp_path):
     source = make_backup(tmp_path / "rh.zip", app="rikkahub", kind="rh",
                          version=31)
-    out, _plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    with zipfile.ZipFile(out) as zf:
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    with zipfile.ZipFile(result.path) as zf:
         manifest = json.loads(zf.read("manifest.json"))
         settings_payload = json.loads(zf.read("settings.json"))
     assistants = json.loads(settings_payload["assistants_v1"])
@@ -867,37 +1017,13 @@ def test_native_manifest_business_ids_match_settings(tmp_path):
                for name in entries for root in [name.split("/", 1)[0]])
 
 
-@pytest.mark.parametrize("version", schema.RH_VERSIONS)
-def test_each_published_room_version_upgrades(tmp_path, version):
-    source = make_backup(tmp_path / f"rh{version}.zip", app="rikkahub",
-                         kind="rh", version=version)
-    out, _plan = _convert(source, "rikkahub", tmp_path=tmp_path)
-    view = read_observables(out)
-    assert view["schema_version"] == 31
-    assert (view["conversations"], view["messages"]) == (2, 6)
-    assert view["selected_text"] == "answer-v2"
-
-
-@pytest.mark.parametrize("schema_version", schema.DRIFT_VERSIONS)
-def test_archive_schema_versions_are_readable(tmp_path, schema_version):
-    archive_version = 2 if schema_version < 3 else 3
-    source = make_backup(tmp_path / f"native{schema_version}.zip",
-                         app="kelivo", kind="native", version=archive_version,
-                         schema_version=schema_version)
-    out, _plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    view = read_observables(out)
-    assert view["schema_version"] == 3
-    assert (view["conversations"], view["messages"]) == (2, 6)
-    assert view["selected_text"] == "answer-v2"
-
-
 def test_kelivo_to_cuplivo_native_preserves_tables_and_files(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
-    out, _plan = _convert(source, "cuplivo", tmp_path=tmp_path)
-    view = read_observables(out)
+    result = _convert(source, "cuplivo", tmp_path=tmp_path)
+    view = read_observables(result.path)
     assert view["manifest_ok"] is True
-    with zipfile.ZipFile(out) as zf:
+    with zipfile.ZipFile(result.path) as zf:
         names = zf.namelist()
         db = tmp_path / "native-out.db"
         db.write_bytes(zf.read("database/kelivo.db"))
@@ -922,8 +1048,7 @@ def test_kelivo_to_cuplivo_native_preserves_tables_and_files(tmp_path):
 def test_cuplivo_proactive_and_manual_compress_are_pruned(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="cuplivo",
                          kind="native", version=3, schema_version=3)
-    with zipfile.ZipFile(source) as zf:
-        members = {name: zf.read(name) for name in zf.namelist()}
+    members = _members(source)
     settings_payload = json.loads(members["settings.json"])
     settings_payload["manual_compress_quality_v1"] = 80
     settings_payload["proactive_care_decision_model_v1"] = "model"
@@ -935,13 +1060,12 @@ def test_cuplivo_proactive_and_manual_compress_are_pruned(tmp_path):
     manifest = json.loads(members["manifest.json"])
     manifest["entries"]["settings.json"] = {
         "bytes": len(members["settings.json"]),
-        "sha256": __import__("hashlib").sha256(
-            members["settings.json"]).hexdigest(),
+        "sha256": hashlib.sha256(members["settings.json"]).hexdigest(),
     }
     members["manifest.json"] = json.dumps(manifest).encode()
     source = _write_zip(tmp_path / "cuplivo-prune.zip", members)
-    out, plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    with zipfile.ZipFile(out) as zf:
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    with zipfile.ZipFile(result.path) as zf:
         output_settings = json.loads(zf.read("settings.json"))
         db = tmp_path / "pruned.db"
         db.write_bytes(zf.read("database/kelivo.db"))
@@ -959,15 +1083,13 @@ def test_cuplivo_proactive_and_manual_compress_are_pruned(tmp_path):
         assert "enableProactiveCare" not in payload
     finally:
         con.close()
-    assert any(item.category == "cuplivo semantics"
-               for item in plan.diagnostics)
+    assert "cuplivo semantics" in result.categories
 
 
 def test_malformed_rh_message_json_is_rejected(tmp_path):
     source = make_backup(tmp_path / "rh.zip", app="rikkahub", kind="rh",
                          version=31)
-    with zipfile.ZipFile(source) as zf:
-        members = {name: zf.read(name) for name in zf.namelist()}
+    members = _members(source)
     db_path = tmp_path / "bad.db"
     db_path.write_bytes(members["rikka_hub.db"])
     con = sqlite3.connect(db_path)
@@ -976,17 +1098,15 @@ def test_malformed_rh_message_json_is_rejected(tmp_path):
     con.close()
     members["rikka_hub.db"] = db_path.read_bytes()
     broken = _write_zip(tmp_path / "bad-message.zip", members)
-    with zipfile.ZipFile(broken) as zf:
-        with pytest.raises(archive.ArchiveError):
-            archive.validate_format(zf, archive.detect_archive(zf),
-                                    tmp_path / "stage")
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(broken)
+    assert caught.value.code == "input.invalid"
 
 
 def test_room_identity_mismatch_is_rejected(tmp_path):
     source = make_backup(tmp_path / "rh.zip", app="rikkahub", kind="rh",
                          version=31)
-    with zipfile.ZipFile(source) as zf:
-        members = {name: zf.read(name) for name in zf.namelist()}
+    members = _members(source)
     db_path = tmp_path / "bad-identity.db"
     db_path.write_bytes(members["rikka_hub.db"])
     con = sqlite3.connect(db_path)
@@ -995,17 +1115,18 @@ def test_room_identity_mismatch_is_rejected(tmp_path):
     con.close()
     members["rikka_hub.db"] = db_path.read_bytes()
     broken = _write_zip(tmp_path / "bad-identity.zip", members)
-    with zipfile.ZipFile(broken) as zf:
-        with pytest.raises(archive.ArchiveError, match="identity"):
-            archive.validate_format(zf, archive.detect_archive(zf),
-                                    tmp_path / "stage")
+    with pytest.raises(Error) as caught:
+        libchatbackups.parse(broken)
+    assert caught.value.code == "input.invalid"
+    assert "identity" in caught.value.message
 
 
 def test_group_lineages_are_split_for_kelivo_native_target(tmp_path):
     source = make_backup(tmp_path / "group.zip", app="cuplivo",
                          kind="json", version=2, variant="group")
-    out, plan = _convert(source, "kelivo", tmp_path=tmp_path)
-    con = _staged_db(out, tmp_path)
+    result = _convert(source, "kelivo", tmp_path=tmp_path)
+    db = _payload_db(result.path, tmp_path)
+    con = sqlite3.connect(db)
     try:
         rows = con.execute(
             "SELECT id, group_id, version, sender_id FROM message_rows "
@@ -1018,29 +1139,17 @@ def test_group_lineages_are_split_for_kelivo_native_target(tmp_path):
         selections = json.loads(con.execute(
             "SELECT version_selections_json FROM conversation_rows "
             "WHERE id='conv-1'").fetchone()[0])
-        assert by_id["k-a2"][1] in selections
+        assert selections == {by_id["k-a2"][1]: 2}
     finally:
         con.close()
-    assert any(item.category == "group lineage"
-               for item in plan.diagnostics)
-
-
-def test_iso_fractions_with_other_precision_parse(tmp_path):
-    from rikkelivo.times import iso_to_ms, iso_to_utc_z
-
-    nine = "2026-01-01T00:00:00.123456789Z"
-    one = "2026-01-01T00:00:00.5Z"
-    assert iso_to_ms(nine) is not None
-    assert iso_to_ms(one) is not None
-    assert iso_to_utc_z(nine) is not None
-    assert iso_to_utc_z(one) is not None
+    assert "group lineage" in result.categories
 
 
 def test_native_receipts_and_no_streaming_sidecars(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
-    out, _plan = _convert(source, "cuplivo", tmp_path=tmp_path)
-    with zipfile.ZipFile(out) as zf:
+    result = _convert(source, "cuplivo", tmp_path=tmp_path)
+    with zipfile.ZipFile(result.path) as zf:
         names = zf.namelist()
         db = tmp_path / "receipts.db"
         db.write_bytes(zf.read("database/kelivo.db"))

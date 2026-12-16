@@ -1,0 +1,38 @@
+[
+  {
+    "uuid": "cc000000-0000-4000-8000-000000000002",
+    "name": "Morning record",
+    "account": {
+      "uuid": "ca000000-0000-4000-8000-000000000001"
+    },
+    "created_at": "2026-01-01T00:00:18.000123Z",
+    "updated_at": "2026-01-01T00:00:21.000123Z",
+    "chat_messages": [
+      {
+        "uuid": "ce000000-0000-4000-8000-000000000004",
+        "sender": "human",
+        "text": "What is first?",
+        "created_at": "2026-01-01T00:00:18.000123Z",
+        "content": [],
+        "attachments": [],
+        "files": []
+      },
+      {
+        "uuid": "ce000000-0000-4000-8000-000000000005",
+        "sender": "assistant",
+        "text": "",
+        "created_at": "2026-01-01T00:00:20.000123Z",
+        "content": [
+          {
+            "type": "text",
+            "start_timestamp": "2026-01-01T00:00:20.000123Z",
+            "stop_timestamp": "2026-01-01T00:00:21.000123Z",
+            "text": "Unlock the door."
+          }
+        ],
+        "attachments": [],
+        "files": []
+      }
+    ]
+  }
+]

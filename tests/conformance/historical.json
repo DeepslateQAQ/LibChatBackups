@@ -1,0 +1,278 @@
+{
+  "historical": {
+    "room24.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 24},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 24, "room_identity": "0ea1aaebfa031c7995c45a1e35822e1a",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_paths": [], "usage_sources": [],
+        "upload_sha256": {
+          "upload/fixture.png": "8810c61dc998e2ef39791e76b6377bcb78d6b99809e08aeff51ba98216529ece",
+          "upload/note.txt": "2ac4f1d08d5f59d1083019d5cb762272c9cc060dc730197b47010655aceff155"
+        }
+      }
+    },
+    "room25.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 25},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 25, "room_identity": "049f05fd92fc292b92c652743f056693",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_paths": []
+      }
+    },
+    "room26.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 26},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 26, "room_identity": "53b3efb356f95c60e13d9fc5649556c1",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_paths": []
+      }
+    },
+    "room27.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 27},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 27, "room_identity": "6e9de93d3685bd6015cad0cb7c9a6f1d",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_paths": []
+      }
+    },
+    "room28.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 28},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 28, "room_identity": "111e0b24990af9cea0857ae82a532497",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_paths": ["/profile.md", "/topics/project.md", "/global.md"]
+      }
+    },
+    "room29.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 29},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 29, "room_identity": "c6a0899b455f2ea8a07f4e0dc4b6de97",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_paths": ["/profile.md", "/topics/project.md", "/global.md"]
+      }
+    },
+    "room30.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 30},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 30, "room_identity": "8b42233d3ccc02f716cd8d6b3e5ec9c1",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "usage_sources": []
+      }
+    },
+    "room31.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 31},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 31, "room_identity": "a428043e3256791d9bc0855715c6355a",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_paths": ["/profile.md", "/topics/project.md", "/global.md"],
+        "usage_sources": ["CHAT", "API"], "workspace_types": []
+      }
+    },
+    "room32.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 32},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 32, "room_identity": "c64deeb13766eaf6528a2f4f6965c836",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspace_types": ["LOCAL"]
+      }
+    },
+    "room33.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 33},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 33, "room_identity": "4f4fdab22c6285532d14f7736323b104",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspace_types": ["LOCAL"]
+      }
+    },
+    "room34.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 34},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 34, "room_identity": "4c94f9b43fb6614c97afcc5e53648650",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspace_types": ["LOCAL"], "previews": []
+      }
+    },
+    "kelivo-drift1.zip": {
+      "source": {"app": "kelivo", "kind": "native", "version": 2, "schema_version": 1},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 2, "schema_version": 1, "scope": null,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_entries": 1, "workspaces": 0
+      }
+    },
+    "kelivo-drift2.zip": {
+      "source": {"app": "kelivo", "kind": "native", "version": 2, "schema_version": 2},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 2, "schema_version": 2, "scope": null,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_entries": 1, "workspaces": 0
+      }
+    },
+    "kelivo-drift3.zip": {
+      "source": {"app": "kelivo", "kind": "native", "version": 3, "schema_version": 3},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 3, "minimum_format_version": 3, "schema_version": 3,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "memory_entries": 1, "workspaces": 1,
+        "scope": {
+          "chats": true, "files": true, "assistants": true, "providers": true, "mcp": true,
+          "environmentVariables": true, "skills": true, "worldBooks": true, "memories": true,
+          "quickPhrases": true, "instructions": true, "workspaces": true, "searchServices": true,
+          "speechServices": true, "settings": true
+        },
+        "upload_sha256": {
+          "upload/pic.png": "8810c61dc998e2ef39791e76b6377bcb78d6b99809e08aeff51ba98216529ece",
+          "upload/note.txt": "2ac4f1d08d5f59d1083019d5cb762272c9cc060dc730197b47010655aceff155"
+        }
+      }
+    },
+    "kelivo-drift5.zip": {
+      "source": {"app": "kelivo", "kind": "native", "version": 3, "schema_version": 5},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 3, "schema_version": 5,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspaces": 1
+      }
+    },
+    "kelivo-drift6.zip": {
+      "source": {"app": "kelivo", "kind": "native", "version": 3, "schema_version": 6},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 3, "schema_version": 6,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspaces": 1
+      }
+    },
+    "kelivo-drift7.zip": {
+      "source": {"app": "kelivo", "kind": "native", "version": 3, "schema_version": 7},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 3, "schema_version": 7,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspaces": 1
+      }
+    },
+    "kelivo-drift8.zip": {
+      "source": {"app": "kelivo", "kind": "native", "version": 3, "schema_version": 8},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 3, "schema_version": 8,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspaces": 1
+      }
+    },
+    "cuplivo-drift3.zip": {
+      "source": {"app": "cuplivo", "kind": "native", "version": 3, "schema_version": 3},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 3, "schema_version": 3, "app_version": "4.3.0+6",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspaces": 1
+      }
+    },
+    "cuplivo-drift5.zip": {
+      "source": {"app": "cuplivo", "kind": "native", "version": 4, "schema_version": 5},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 4, "schema_version": 5, "minimum_format_version": 4,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspaces": 1
+      }
+    },
+    "cuplivo-drift6.zip": {
+      "source": {"app": "cuplivo", "kind": "native", "version": 4, "schema_version": 6},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 4, "schema_version": 6, "minimum_format_version": 4,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspaces": 1
+      }
+    },
+    "cuplivo-drift7.zip": {
+      "source": {"app": "cuplivo", "kind": "native", "version": 4, "schema_version": 7},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 4, "schema_version": 7, "minimum_format_version": 4,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspaces": 1
+      }
+    },
+    "kelivo-json1.zip": {
+      "source": {"app": "kelivo", "kind": "json", "version": 1},
+      "expected": {
+        "kind": "kelivo-json", "format_version": 1, "database_present": false,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2",
+        "selections": [{"k-group-1": 1}, {}], "group_count": 0
+      }
+    },
+    "cuplivo-json2.zip": {
+      "source": {"app": "cuplivo", "kind": "json", "version": 2},
+      "expected": {
+        "kind": "kelivo-json", "format_version": 2, "database_present": false,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2",
+        "selections": [{"k-group-1": 2}, {}], "group_count": 0
+      }
+    },
+    "cuplivo-group-json2.zip": {
+      "source": {"app": "cuplivo", "kind": "json", "version": 2, "variant": "group"},
+      "expected": {
+        "kind": "kelivo-json", "format_version": 2, "database_present": false,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2",
+        "selections": [{"k-group-1": 2}, {}], "group_count": 1, "speakers": ["assistant-1"]
+      }
+    },
+    "cuplivo-jsonl2.zip": {
+      "source": {"app": "cuplivo", "kind": "jsonl", "version": 2, "variant": "group"},
+      "expected": {
+        "kind": "cuplivo-jsonl", "format_version": 2, "database_present": false, "manifest_ok": true,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2",
+        "selections": [{"k-group-1": 2}, {}], "group_count": 1, "speakers": ["assistant-1"]
+      }
+    },
+    "rikkahub-settings.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 31, "settings_only": true},
+      "expected": {
+        "kind": "settings-only", "database_present": false, "settings_present": true,
+        "conversations": 0, "messages": 0, "selected_text": null
+      }
+    },
+    "kelivo-settings.zip": {
+      "source": {"app": "kelivo", "kind": "native", "version": 3, "schema_version": 3, "settings_only": true},
+      "expected": {
+        "kind": "kelivo-archive", "payload_kind": "settings-only", "database_present": false,
+        "settings_present": true, "manifest_ok": true, "conversations": 0, "messages": 0, "selected_text": null
+      }
+    }
+  },
+  "proof": {
+    "room35.zip": {
+      "source": {"app": "rikkahub", "kind": "rh", "version": 35, "variant": "ssh"},
+      "expected": {
+        "kind": "rh-sqlite", "schema_version": 35, "room_identity": "37b2c7f9be2f1c2ee4bb9841212d328e",
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "node_selection_ok": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "workspace_types": ["SSH"],
+        "previews": ["answer-v2", "second answer"], "usage_sources": ["CHAT", "API"]
+      }
+    },
+    "kelivo9.zip": {
+      "source": {"app": "kelivo", "kind": "native", "version": 3, "schema_version": 9},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 3, "minimum_format_version": 3,
+        "schema_version": 9, "app_version": "1.3.9+92", "memory_entries": 2,
+        "conversations": 2, "messages": 6, "selected_text": "answer-v2", "manifest_ok": true,
+        "counts_match": true, "integrity_ok": true, "foreign_keys_ok": true, "workspaces": 1,
+        "scope": {
+          "chats": true, "files": true, "creations": true, "assistants": true, "providers": true,
+          "mcp": true, "environmentVariables": true, "skills": true, "worldBooks": true,
+          "memories": true, "quickPhrases": true, "instructions": true, "workspaces": true,
+          "searchServices": true, "speechServices": true, "settings": true
+        }
+      }
+    },
+    "cuplivo6.zip": {
+      "source": {"app": "cuplivo", "kind": "native", "version": 4, "schema_version": 8, "variant": "roster"},
+      "expected": {
+        "kind": "kelivo-archive", "format_version": 4, "minimum_format_version": 4,
+        "schema_version": 8, "app_version": "6.0.0+15", "conversations": 2, "messages": 8,
+        "selected_text": "answer-v2", "manifest_ok": true, "counts_match": true,
+        "integrity_ok": true, "foreign_keys_ok": true, "group_copies_match": true,
+        "group_ids": ["group-1"], "group_members": [["assistant-1", "assistant-2"]],
+        "group_bindings": [["conv-2", "group-1", null]], "speakers": ["assistant-1", "assistant-1", "assistant-2"]
+      }
+    }
+  }
+}

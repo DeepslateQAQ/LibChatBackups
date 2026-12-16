@@ -1,0 +1,16 @@
+[
+  {
+    "account_uuid": "ca000000-0000-4000-8000-000000000001",
+    "conversations_memory": "Give times in 24-hour format.",
+    "project_memories": {
+      "cb000000-0000-4000-8000-000000000001": "Use the north entrance."
+    },
+    "memory_files": [
+      {
+        "path": "/profile.md",
+        "content": "Prefer concise instructions.",
+        "updated_at": "2026-01-01T00:00:16.000123Z"
+      }
+    ]
+  }
+]

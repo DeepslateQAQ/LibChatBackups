@@ -1,0 +1,13 @@
+[
+  {
+    "id": "empty-graph",
+    "mapping": {
+      "r": {
+        "id": "r",
+        "parent": null,
+        "children": [],
+        "message": null
+      }
+    }
+  }
+]

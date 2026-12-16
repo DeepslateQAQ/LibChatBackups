@@ -1,0 +1,42 @@
+{
+  "id": "ds-hour",
+  "title": null,
+  "pinned": false,
+  "inserted_at": "2026-01-02T01:03:00Z",
+  "updated_at": "2026-01-02T01:03:01.3Z",
+  "current_message_id": 2,
+  "messages": [
+    {
+      "id": 1,
+      "parent_id": null,
+      "role": "USER",
+      "status": "FINISHED",
+      "thinking_enabled": false,
+      "search_enabled": false,
+      "accumulated_token_usage": 5,
+      "inserted_at": "2026-01-02T01:03:00Z",
+      "fragments": [
+        {
+          "type": "REQUEST",
+          "content": "How many minutes in an hour?"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "parent_id": 1,
+      "role": "ASSISTANT",
+      "status": "FINISHED",
+      "thinking_enabled": false,
+      "search_enabled": false,
+      "accumulated_token_usage": 14,
+      "inserted_at": "2026-01-02T01:03:01.3Z",
+      "fragments": [
+        {
+          "type": "RESPONSE",
+          "content": "Sixty minutes."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,171 @@
+{
+  "conversations": [
+    {
+      "conversation": {
+        "id": "x-map",
+        "conversation_id": "x-map",
+        "title": "Two maps",
+        "create_time": {
+          "$date": {
+            "$numberLong": "1767225600123"
+          }
+        },
+        "leaf_response_id": null,
+        "starred": true
+      },
+      "responses": [
+        {
+          "response": {
+            "_id": "map-q",
+            "conversation_id": "x-map",
+            "sender": "human",
+            "message": "Which map is newer?",
+            "create_time": {
+              "$date": {
+                "$numberLong": "1767225600123"
+              }
+            },
+            "model": "grok-4-auto",
+            "parent_response_id": null,
+            "path": []
+          },
+          "share_link": null
+        },
+        {
+          "response": {
+            "_id": "map-east",
+            "conversation_id": "x-map",
+            "sender": "ASSISTANT",
+            "message": "The eastern edition. <grok:render card_id=\"compass\"/>",
+            "create_time": {
+              "$date": {
+                "$numberLong": "1767225603456"
+              }
+            },
+            "model": "grok-4-auto",
+            "parent_response_id": "map-q",
+            "path": [
+              "map-q"
+            ],
+            "agent_thinking_traces": [
+              {
+                "agent_id": {
+                  "rollout_id": "0"
+                },
+                "thinking_trace": "The eastern legend shows April."
+              }
+            ],
+            "steps": [
+              {
+                "tag_order": [
+                  "header",
+                  "result"
+                ],
+                "tagged_text": {
+                  "header": "Map index",
+                  "result": "East, April"
+                }
+              }
+            ],
+            "card_attachments_json": [
+              "{\"id\": \"compass\", \"cardType\": \"image\", \"image\": {\"title\": \"Compass\", \"link\": \"https://example.invalid/compass.png\"}}"
+            ],
+            "generated_image_urls": [
+              "https://example.invalid/east.png"
+            ]
+          },
+          "share_link": null
+        },
+        {
+          "response": {
+            "_id": "map-west",
+            "conversation_id": "x-map",
+            "sender": "assistant",
+            "message": "The western edition.",
+            "create_time": {
+              "$date": "2026-01-01T00:00:04.231Z"
+            },
+            "model": "grok-4-auto",
+            "parent_response_id": "map-q",
+            "path": [
+              "map-q"
+            ]
+          },
+          "share_link": null
+        }
+      ]
+    },
+    {
+      "conversation": {
+        "id": "x-key",
+        "conversation_id": "x-key",
+        "title": "Map key",
+        "create_time": "2026-01-01T00:01:00Z",
+        "leaf_response_id": "key-a",
+        "starred": false
+      },
+      "responses": [
+        {
+          "response": {
+            "_id": "key-q",
+            "conversation_id": "x-key",
+            "sender": "human",
+            "message": "Name the sign colour.",
+            "create_time": "2026-01-01T00:01:00Z",
+            "model": "grok-4-auto",
+            "parent_response_id": null,
+            "path": [],
+            "file_attachments": [
+              "sign",
+              "absent"
+            ]
+          },
+          "share_link": null
+        },
+        {
+          "response": {
+            "_id": "key-a",
+            "conversation_id": "x-key",
+            "sender": "assistant",
+            "message": "Green.",
+            "create_time": "2026-01-01T00:01:03.520Z",
+            "model": "grok-4-auto",
+            "parent_response_id": "key-q",
+            "path": [
+              "key-q"
+            ]
+          },
+          "share_link": null
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "atlas",
+      "name": "Pocket atlas",
+      "conversation_ids": [
+        "x-map",
+        "x-key"
+      ],
+      "instructions": "Use compass directions."
+    }
+  ],
+  "tasks": [
+    {
+      "id": "check-atlas",
+      "name": "Review map legend",
+      "prompt": "List outdated legends.",
+      "enabled": false
+    }
+  ],
+  "media_posts": [
+    {
+      "id": "post-amber",
+      "original_prompt": "An amber square",
+      "media_type": "image",
+      "create_time": "2026-01-01T00:03:00Z",
+      "link": "https://example.invalid/imagine/post/post-amber"
+    }
+  ]
+}

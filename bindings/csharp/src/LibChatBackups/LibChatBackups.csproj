@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>LibChatBackups</RootNamespace>
+    <AssemblyName>LibChatBackups</AssemblyName>
+
+    <PackageId>LibChatBackups</PackageId>
+    <Version>0.2.0</Version>
+    <Authors>LibChatBackups contributors</Authors>
+    <Description>.NET bindings for LibChatBackups, a cross-format parser, editor and converter for AI chat application backups.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/DeepslateQAQ/LibChatBackups</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/DeepslateQAQ/LibChatBackups</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IncludeSymbols>false</IncludeSymbols>
+  </PropertyGroup>
+
+  <!-- Native library copied next to the assembly for local builds and tests. -->
+  <ItemGroup>
+    <None Include="$(LcbLibraryDir)/liblcb_ffi.so" Link="liblcb_ffi.so"
+          CopyToOutputDirectory="PreserveNewest" Pack="false"
+          Condition="Exists('$(LcbLibraryDir)/liblcb_ffi.so')" />
+    <None Include="$(LcbLibraryDir)/liblcb_ffi.dylib" Link="liblcb_ffi.dylib"
+          CopyToOutputDirectory="PreserveNewest" Pack="false"
+          Condition="Exists('$(LcbLibraryDir)/liblcb_ffi.dylib')" />
+    <None Include="$(LcbLibraryDir)/lcb_ffi.dll" Link="lcb_ffi.dll"
+          CopyToOutputDirectory="PreserveNewest" Pack="false"
+          Condition="Exists('$(LcbLibraryDir)/lcb_ffi.dll')" />
+  </ItemGroup>
+
+  <!-- The locally built library is packed under its host RID unless a staged
+       artifact already covers that RID. -->
+  <ItemGroup>
+    <None Include="$(LcbLibraryDir)/liblcb_ffi.so" Pack="true"
+          PackagePath="runtimes/$(LcbNativeRid)/native/" Visible="false"
+          Condition="Exists('$(LcbLibraryDir)/liblcb_ffi.so') and '$(LcbNativeRid)' != '' and !Exists('$(LcbNativeStageDir)/runtimes/$(LcbNativeRid)/native/liblcb_ffi.so')" />
+    <None Include="$(LcbLibraryDir)/liblcb_ffi.dylib" Pack="true"
+          PackagePath="runtimes/$(LcbNativeRid)/native/" Visible="false"
+          Condition="Exists('$(LcbLibraryDir)/liblcb_ffi.dylib') and '$(LcbNativeRid)' != '' and !Exists('$(LcbNativeStageDir)/runtimes/$(LcbNativeRid)/native/liblcb_ffi.dylib')" />
+    <None Include="$(LcbLibraryDir)/lcb_ffi.dll" Pack="true"
+          PackagePath="runtimes/$(LcbNativeRid)/native/" Visible="false"
+          Condition="Exists('$(LcbLibraryDir)/lcb_ffi.dll') and '$(LcbNativeRid)' != '' and !Exists('$(LcbNativeStageDir)/runtimes/$(LcbNativeRid)/native/lcb_ffi.dll')" />
+  </ItemGroup>
+
+  <!-- Staged native artifacts from all five supported RIDs. Missing files are
+       omitted; CI collects one library per platform into this layout. -->
+  <ItemGroup>
+    <None Include="$(LcbNativeStageDir)/runtimes/linux-x64/native/liblcb_ffi.so" Pack="true"
+          PackagePath="runtimes/linux-x64/native/" Visible="false"
+          Condition="Exists('$(LcbNativeStageDir)/runtimes/linux-x64/native/liblcb_ffi.so')" />
+    <None Include="$(LcbNativeStageDir)/runtimes/linux-arm64/native/liblcb_ffi.so" Pack="true"
+          PackagePath="runtimes/linux-arm64/native/" Visible="false"
+          Condition="Exists('$(LcbNativeStageDir)/runtimes/linux-arm64/native/liblcb_ffi.so')" />
+    <None Include="$(LcbNativeStageDir)/runtimes/osx-x64/native/liblcb_ffi.dylib" Pack="true"
+          PackagePath="runtimes/osx-x64/native/" Visible="false"
+          Condition="Exists('$(LcbNativeStageDir)/runtimes/osx-x64/native/liblcb_ffi.dylib')" />
+    <None Include="$(LcbNativeStageDir)/runtimes/osx-arm64/native/liblcb_ffi.dylib" Pack="true"
+          PackagePath="runtimes/osx-arm64/native/" Visible="false"
+          Condition="Exists('$(LcbNativeStageDir)/runtimes/osx-arm64/native/liblcb_ffi.dylib')" />
+    <None Include="$(LcbNativeStageDir)/runtimes/win-x64/native/lcb_ffi.dll" Pack="true"
+          PackagePath="runtimes/win-x64/native/" Visible="false"
+          Condition="Exists('$(LcbNativeStageDir)/runtimes/win-x64/native/lcb_ffi.dll')" />
+  </ItemGroup>
+
+</Project>

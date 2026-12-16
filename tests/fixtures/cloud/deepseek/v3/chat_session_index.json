@@ -1,0 +1,18 @@
+[
+  {
+    "id": "ds-pier",
+    "title": "Pier colours",
+    "pinned": true,
+    "inserted_at": "2026-01-02T01:02:03.456789Z",
+    "updated_at": "2026-01-02T01:02:19.82Z",
+    "message_count": 5
+  },
+  {
+    "id": "ds-hour",
+    "title": null,
+    "pinned": false,
+    "inserted_at": "2026-01-02T01:03:00Z",
+    "updated_at": "2026-01-02T01:03:01.3Z",
+    "message_count": 2
+  }
+]

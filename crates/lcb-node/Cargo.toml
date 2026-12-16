@@ -1,0 +1,22 @@
+[package]
+name = "lcb-node"
+description = "Node.js native binding for LibChatBackups"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "lcb_node"
+crate-type = ["cdylib"]
+
+[dependencies]
+lcb-codecs = { version = "0.2.0", path = "../lcb-codecs" }
+napi = { version = "2.16.17", features = ["napi6"] }
+napi-derive = "2.16.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+napi-build = "2.7.0"

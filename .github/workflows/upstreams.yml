@@ -1,0 +1,21 @@
+name: 检查上游备份格式
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upstreams:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check published releases and backup contracts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-upstreams.py

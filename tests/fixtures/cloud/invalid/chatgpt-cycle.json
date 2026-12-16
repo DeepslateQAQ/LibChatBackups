@@ -1,0 +1,141 @@
+[
+  {
+    "id": "gpt-code",
+    "title": "Count the tiles",
+    "create_time": 0,
+    "update_time": 4.0625,
+    "current_node": "code-a",
+    "mapping": {
+      "code-q": {
+        "id": "code-q",
+        "parent": "code-a",
+        "children": [
+          "code-run"
+        ],
+        "message": {
+          "id": "code-q",
+          "author": {
+            "role": "user",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 0,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "How many tiles are in three rows of seven?"
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": false,
+          "weight": 1,
+          "metadata": {},
+          "recipient": "all"
+        }
+      },
+      "code-run": {
+        "id": "code-run",
+        "parent": "code-q",
+        "children": [
+          "code-out"
+        ],
+        "message": {
+          "id": "code-run",
+          "author": {
+            "role": "assistant",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 1.5625,
+          "update_time": null,
+          "content": {
+            "content_type": "code",
+            "language": "python",
+            "text": "print(3 * 7)"
+          },
+          "status": "finished_successfully",
+          "end_turn": false,
+          "weight": 1,
+          "metadata": {
+            "model_slug": "gpt-4o"
+          },
+          "recipient": "python"
+        }
+      },
+      "code-out": {
+        "id": "code-out",
+        "parent": "code-run",
+        "children": [
+          "code-a"
+        ],
+        "message": {
+          "id": "code-out",
+          "author": {
+            "role": "tool",
+            "name": "python",
+            "metadata": {}
+          },
+          "create_time": 2.8125,
+          "update_time": null,
+          "content": {
+            "content_type": "execution_output",
+            "text": "21\n"
+          },
+          "status": "finished_successfully",
+          "end_turn": false,
+          "weight": 1,
+          "metadata": {},
+          "recipient": "all"
+        }
+      },
+      "code-a": {
+        "id": "code-a",
+        "parent": "code-out",
+        "children": [
+          "code-q"
+        ],
+        "message": {
+          "id": "code-a",
+          "author": {
+            "role": "assistant",
+            "name": null,
+            "metadata": {}
+          },
+          "create_time": 4.0625,
+          "update_time": null,
+          "content": {
+            "content_type": "text",
+            "parts": [
+              "The mosaic has 21 tiles."
+            ]
+          },
+          "status": "finished_successfully",
+          "end_turn": true,
+          "weight": 1,
+          "metadata": {
+            "citations": [
+              {
+                "start_ix": 15,
+                "end_ix": 17,
+                "metadata": {
+                  "url": "https://example.invalid/tiles",
+                  "title": "Tile inventory"
+                }
+              }
+            ],
+            "model_slug": "gpt-4o",
+            "layout_hint": {
+              "row_order": [
+                3,
+                1,
+                2
+              ]
+            }
+          },
+          "recipient": "all"
+        }
+      }
+    }
+  }
+]

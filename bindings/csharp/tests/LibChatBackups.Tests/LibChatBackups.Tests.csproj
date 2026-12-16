@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>LibChatBackups.Tests</RootNamespace>
+    <AssemblyName>LibChatBackups.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="xunit" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/LibChatBackups/LibChatBackups.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(LcbLibraryDir)/liblcb_ffi.so" Link="liblcb_ffi.so"
+          CopyToOutputDirectory="PreserveNewest"
+          Condition="Exists('$(LcbLibraryDir)/liblcb_ffi.so')" />
+    <None Include="$(LcbLibraryDir)/liblcb_ffi.dylib" Link="liblcb_ffi.dylib"
+          CopyToOutputDirectory="PreserveNewest"
+          Condition="Exists('$(LcbLibraryDir)/liblcb_ffi.dylib')" />
+    <None Include="$(LcbLibraryDir)/lcb_ffi.dll" Link="lcb_ffi.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Condition="Exists('$(LcbLibraryDir)/lcb_ffi.dll')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(LcbRepoRoot)/tests/fixtures/chatgpt-parts/**/*"
+          Link="fixtures/chatgpt-parts/%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Condition="Exists('$(LcbRepoRoot)/tests/fixtures/chatgpt-parts')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

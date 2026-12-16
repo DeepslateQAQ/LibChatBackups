@@ -1,84 +1,165 @@
-﻿# 一键构建 rikkelivo Windows 单文件版（Nuitka onefile）。
-# 需本机已安装 Windows 版 Python 3.13+、MSVC（Visual Studio Build Tools）与 uv（或 pip）。
-# 用法: .\scripts\build.ps1
+﻿#!/usr/bin/env pwsh
+# Build LibChatBackups for the host Windows platform into dist/.
+#
+# Outputs:
+#   dist/lcb.exe, dist/rikkelivo.exe              single-file CLI binaries
+#   dist/lcb_ffi.dll                              FFI cdylib
+#   dist/*.whl                                    abi3 Python wheel
+#   dist/sdk/                                     relocatable C++17 CMake SDK
+#   dist/native/<rid>/lcb_node.node              Node.js addon (win-x64 or win-arm64)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-$py = $null
-# 优先项目 venv（uv sync 后存在，含 nuitka 与 editable 安装的 rikkelivo）
-if (Test-Path .venv\Scripts\python.exe) {
-    $py = ".venv\Scripts\python.exe"
-} else {
-    foreach ($cand in @(
-        "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe",
-        "python.exe"
-    )) {
-        if (Get-Command $cand -ErrorAction SilentlyContinue) { $py = $cand; break }
-    }
-}
-if (-not $py) {
-    Write-Error "未找到 Windows 版 Python，请先安装 Python 3.13+"
+$dist = if ($env:LCB_DIST) { $env:LCB_DIST } else { Join-Path $root "dist" }
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root "target" }
+$env:CARGO_TARGET_DIR = $targetDir
+
+function Fail([string]$message) {
+    Write-Error $message
     exit 1
 }
 
-Write-Host "[INFO] Python: $py"
-
-# 包需可被 Python 导入（src-layout）：uv sync 或 pip install -e 使 rikkelivo 可解析
-# setup-uv 提供 PATH 上的 uv.exe（非 venv 内可 `python -m uv` 导入），故优先 Get-Command uv
-$uvCmd = Get-Command uv -ErrorAction SilentlyContinue
-if ($null -ne $uvCmd) {
-    # uv 会把进度写 stderr：在 Stop 下会被当成 NativeCommandError 打断，故局部静默 + 显式检查退出码
-    $oldEAP = $ErrorActionPreference; $ErrorActionPreference = "SilentlyContinue"
-    & uv sync --all-groups 2>$null
-    $uvExit = $LASTEXITCODE; $ErrorActionPreference = $oldEAP
-    if ($uvExit -ne 0) { exit 1 }
-} else {
-    $oldEAP = $ErrorActionPreference; $ErrorActionPreference = "SilentlyContinue"
-    & $py -m uv --version *> $null
-    $uvOk = ($LASTEXITCODE -eq 0)
-    $ErrorActionPreference = $oldEAP
-    if ($uvOk) {
-        $oldEAP = $ErrorActionPreference; $ErrorActionPreference = "SilentlyContinue"
-        & $py -m uv sync --all-groups 2>$null
-        $uvExit = $LASTEXITCODE; $ErrorActionPreference = $oldEAP
-        if ($uvExit -ne 0) { exit 1 }
-    } else {
-        & $py -m pip --version *> $null
-        if ($LASTEXITCODE -ne 0) { Write-Error "未找到 uv 或 pip"; exit 1 }
-        & $py -m pip install -q -e . nuitka zstandard
-        if ($LASTEXITCODE -ne 0) { exit 1 }
+function Invoke-Checked([string]$exe, [string[]]$arguments) {
+    & $exe @arguments
+    if ($LASTEXITCODE -ne 0) {
+        Fail "$exe $($arguments -join ' ') failed with exit code $LASTEXITCODE"
     }
 }
-# uv sync / pip install -e 会在仓库根创建 .venv（含 nuitka 与 editable 的 rikkelivo）：
-# 若此前用的是系统 python，sync 后应改用 .venv 的 python，避免后续 import/nuitka 走旧解释器
-if (Test-Path .venv\Scripts\python.exe) {
-    $py = ".venv\Scripts\python.exe"
-    Write-Host "[INFO] 切换到项目 venv: $py"
+
+# Locate cargo from a rustup toolchain directory when it is not on PATH.
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    $candidates = @()
+    if ($env:CARGO_HOME) { $candidates += (Join-Path $env:CARGO_HOME "bin") }
+    $candidates += (Join-Path $env:USERPROFILE ".cargo\bin")
+    $rustupHome = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERPROFILE ".rustup" }
+    $rustupToolchains = Join-Path $rustupHome "toolchains"
+    if (Test-Path $rustupToolchains) {
+        $allDirs = Get-ChildItem $rustupToolchains -Directory
+        $preferred = @($allDirs | Where-Object { $_.Name -like "*1.97*" })
+        $others = @($allDirs | Where-Object { $_.Name -notlike "*1.97*" } | Sort-Object Name -Descending)
+        foreach ($dir in @($preferred) + @($others)) { $candidates += (Join-Path $dir.FullName "bin") }
+    }
+    foreach ($candidate in $candidates) {
+        if (Test-Path (Join-Path $candidate "cargo.exe")) {
+            $env:Path = "$candidate;$env:Path"
+            break
+        }
+    }
 }
-& $py -c "import rikkelivo; print('IMPORT_OK')"
-if ($LASTEXITCODE -ne 0) { exit 1 }
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    Fail "cargo not found; install Rust 1.97+ or add a rustup toolchain to PATH"
+}
 
-Write-Host "[INFO] Nuitka onefile 构建中（约 3-5 分钟）..."
-$nuitkaArgs = @(
-    "--msvc=latest",
-    "--assume-yes-for-downloads",
-    "--output-dir=build\win",
-    "--onefile",
-    "--no-deployment-flag=self-execution",
-    "--output-filename=rikkelivo.exe",
-    "--include-package=rikkelivo",
-    "--include-package=click",
-    "--include-package=rich",
-    "--include-package=questionary",
-    "--include-package=prompt_toolkit",
-    "--include-package=wcwidth",
-    "--include-package-data=rikkelivo",
-    "src\rikkelivo\cli.py"
+# Host platform naming (LibChatBackups RID; also used by the Node addon loader).
+$archName = $env:PROCESSOR_ARCHITECTURE
+if ($archName -eq "ARM64") {
+    $rid = "win-arm64"
+} else {
+    $rid = "win-x64"
+}
+$ffiName = "lcb_ffi.dll"
+
+New-Item -ItemType Directory -Force -Path $dist | Out-Null
+$releaseDir = Join-Path $targetDir "release"
+
+# 1. CLI: both entry points, built from the same lcb-cli crate.
+Write-Host "==> Building CLI binaries (lcb, rikkelivo)"
+Invoke-Checked "cargo" @("build", "--locked", "--release", "-p", "lcb-cli", "--bins")
+Copy-Item -Force (Join-Path $releaseDir "lcb.exe") (Join-Path $dist "lcb.exe")
+Copy-Item -Force (Join-Path $releaseDir "rikkelivo.exe") (Join-Path $dist "rikkelivo.exe")
+
+# 2. FFI cdylib shared by the C/C++ and C# bindings.
+Write-Host "==> Building FFI library ($ffiName)"
+Invoke-Checked "cargo" @("build", "--locked", "--release", "-p", "lcb-ffi")
+Copy-Item -Force (Join-Path $releaseDir $ffiName) (Join-Path $dist $ffiName)
+$importLib = Join-Path $releaseDir "lcb_ffi.dll.lib"
+if (Test-Path $importLib) {
+    Copy-Item -Force $importLib (Join-Path $dist "lcb_ffi.dll.lib")
+    $plainImportLib = Join-Path $releaseDir "lcb_ffi.lib"
+    if (Test-Path $plainImportLib) {
+        Copy-Item -Force $plainImportLib (Join-Path $dist "lcb_ffi.lib")
+    }
+}
+
+# 3. Python abi3 wheel (maturin).
+Write-Host "==> Building abi3 Python wheel"
+if (Get-Command maturin -ErrorAction SilentlyContinue) {
+    Invoke-Checked "maturin" @("build", "--release", "--locked", "--out", $dist)
+} elseif (Get-Command python -ErrorAction SilentlyContinue) {
+    Invoke-Checked "python" @("-m", "maturin", "build", "--release", "--locked", "--out", $dist)
+} else {
+    Fail "maturin not found; install it with 'pip install maturin'"
+}
+
+# 4. Relocatable C++ CMake SDK.
+$cppProject = Join-Path $root "bindings\cpp"
+$cppCMake = Join-Path $cppProject "CMakeLists.txt"
+if (-not (Test-Path $cppCMake)) {
+    Fail "bindings/cpp/CMakeLists.txt is missing"
+}
+if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
+    Fail "cmake not found"
+}
+Write-Host "==> Building and installing CMake SDK into dist/sdk"
+$sdkDir = Join-Path $dist "sdk"
+if (Test-Path $sdkDir) {
+    Remove-Item -Recurse -Force $sdkDir
+}
+$sdkBuildDir = Join-Path $root "build\cpp"
+Invoke-Checked "cmake" @(
+    "-S", $cppProject,
+    "-B", $sdkBuildDir,
+    "-DLCB_BUILD_TESTS=OFF",
+    "-DLCB_LIBRARY_DIR=$releaseDir",
+    "-DCMAKE_INSTALL_PREFIX=$sdkDir"
 )
-& $py -m nuitka $nuitkaArgs
-if ($LASTEXITCODE -ne 0) { Write-Error "Nuitka 构建失败"; exit 1 }
+Invoke-Checked "cmake" @("--build", $sdkBuildDir, "--config", "Release")
+Invoke-Checked "cmake" @("--install", $sdkBuildDir, "--config", "Release")
+# Keep the installed SDK self-contained so it stays usable after relocation.
+$sdkLibDir = Join-Path $sdkDir "lib"
+$sdkBinDir = Join-Path $sdkDir "bin"
+if (-not (Test-Path (Join-Path $sdkLibDir $ffiName)) -and -not (Test-Path (Join-Path $sdkBinDir $ffiName))) {
+    New-Item -ItemType Directory -Force -Path $sdkLibDir | Out-Null
+    Copy-Item -Force (Join-Path $dist $ffiName) (Join-Path $sdkLibDir $ffiName)
+}
+$distImportLib = Join-Path $dist "lcb_ffi.dll.lib"
+if ((Test-Path $distImportLib) -and -not (Test-Path (Join-Path $sdkLibDir "lcb_ffi.dll.lib"))) {
+    New-Item -ItemType Directory -Force -Path $sdkLibDir | Out-Null
+    Copy-Item -Force $distImportLib (Join-Path $sdkLibDir "lcb_ffi.dll.lib")
+}
+$distPlainImportLib = Join-Path $dist "lcb_ffi.lib"
+if ((Test-Path $distPlainImportLib) -and -not (Test-Path (Join-Path $sdkLibDir "lcb_ffi.lib"))) {
+    New-Item -ItemType Directory -Force -Path $sdkLibDir | Out-Null
+    Copy-Item -Force $distPlainImportLib (Join-Path $sdkLibDir "lcb_ffi.lib")
+}
 
-Write-Host "[OK] 产物: build\win\rikkelivo.exe"
+# 5. Node.js native addon.
+$nodeProject = Join-Path $root "bindings\node"
+if (-not (Test-Path (Join-Path $nodeProject "package.json"))) {
+    Fail "bindings/node/package.json is missing"
+}
+if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+    Fail "npm not found (Node.js 22+ required)"
+}
+Write-Host "==> Building Node.js addon ($rid)"
+Push-Location $root
+try {
+    Invoke-Checked "npm" @("--prefix", $nodeProject, "run", "build")
+} finally {
+    Pop-Location
+}
+$nodeAddon = Join-Path $nodeProject "native\$rid\lcb_node.node"
+if (-not (Test-Path $nodeAddon)) {
+    Fail "Node addon was not produced at $nodeAddon"
+}
+$distNodeDir = Join-Path $dist "native\$rid"
+New-Item -ItemType Directory -Force -Path $distNodeDir | Out-Null
+Copy-Item -Force $nodeAddon (Join-Path $distNodeDir "lcb_node.node")
+
+Write-Host "Built LibChatBackups for $rid in $dist"
+Write-Host "  CLI:    $(Join-Path $dist 'lcb.exe'), $(Join-Path $dist 'rikkelivo.exe')"
+Write-Host "  FFI:    $(Join-Path $dist $ffiName)"
+Write-Host "  SDK:    $sdkDir"
+Write-Host "  Node:   $(Join-Path $distNodeDir 'lcb_node.node')"

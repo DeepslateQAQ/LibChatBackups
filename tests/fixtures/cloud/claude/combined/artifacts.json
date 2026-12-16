@@ -1,0 +1,9 @@
+[
+  {
+    "uuid": "cb000000-0000-4000-8000-000000000002",
+    "title": "Safety card",
+    "type": "text/markdown",
+    "url": "https://example.invalid/artifacts/card",
+    "created_at": "2026-01-01T00:00:17.000123Z"
+  }
+]

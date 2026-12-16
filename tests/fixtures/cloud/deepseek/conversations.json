@@ -1,0 +1,62 @@
+[
+  {
+    "id": "ds-offset",
+    "title": "Time at the pier",
+    "inserted_at": "2025-11-07T10:00:03.000456+05:30",
+    "updated_at": "2025-11-07T10:00:07.456789+05:30",
+    "mapping": {
+      "root": {
+        "id": "root",
+        "parent": null,
+        "children": [
+          "1"
+        ],
+        "message": null
+      },
+      "1": {
+        "id": "1",
+        "parent": "root",
+        "children": [
+          "2"
+        ],
+        "message": {
+          "inserted_at": "2025-11-07T10:00:03.000456+05:30",
+          "model": "deepseek-reasoner",
+          "files": [
+            {
+              "id": "file-pier",
+              "file_name": "timetable.txt",
+              "file_size": 140
+            }
+          ],
+          "fragments": [
+            {
+              "type": "REQUEST",
+              "content": "When is the last ferry?"
+            }
+          ]
+        }
+      },
+      "2": {
+        "id": "2",
+        "parent": "1",
+        "children": [],
+        "message": {
+          "inserted_at": "2025-11-07T10:00:07.456789+05:30",
+          "model": "deepseek-reasoner",
+          "files": [],
+          "fragments": [
+            {
+              "type": "THINK",
+              "content": "The final row lists evening service."
+            },
+            {
+              "type": "RESPONSE",
+              "content": "The last ferry is at 19:40."
+            }
+          ]
+        }
+      }
+    }
+  }
+]

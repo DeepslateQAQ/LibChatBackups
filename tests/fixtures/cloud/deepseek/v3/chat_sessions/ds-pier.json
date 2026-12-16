@@ -1,0 +1,209 @@
+{
+  "id": "ds-pier",
+  "title": "Pier colours",
+  "pinned": true,
+  "inserted_at": "2026-01-02T01:02:03.456789Z",
+  "updated_at": "2026-01-02T01:02:19.82Z",
+  "current_message_id": 2,
+  "messages": [
+    {
+      "id": 1,
+      "parent_id": null,
+      "role": "USER",
+      "status": "FINISHED",
+      "thinking_enabled": true,
+      "search_enabled": true,
+      "accumulated_token_usage": 25,
+      "inserted_at": "2026-01-02T01:02:03.456789Z",
+      "fragments": [
+        {
+          "type": "FILE",
+          "files": [
+            {
+              "id": "10000000-0000-4000-8000-000000000001",
+              "file_name": "pier.png",
+              "file_size": 69,
+              "token_usage": 4,
+              "inserted_at": "2026-01-02T01:02:00Z",
+              "export_path": "chat_sessions/ds-pier_files/10000000-0000-4000-8000-000000000001_pier.png",
+              "is_image": true,
+              "width": 1,
+              "height": 1
+            },
+            {
+              "id": "10000000-0000-4000-8000-000000000002",
+              "file_name": "manifest.txt",
+              "file_size": 503,
+              "token_usage": null,
+              "inserted_at": "2026-01-02T01:02:02Z",
+              "export_path": null,
+              "is_image": false,
+              "width": null,
+              "height": null
+            },
+            {
+              "id": "10000000-0000-4000-8000-000000000003",
+              "file_name": "flag.png",
+              "file_size": 231,
+              "token_usage": 8,
+              "inserted_at": "2026-01-02T01:02:03Z",
+              "export_path": "chat_sessions/ds-pier_files/10000000-0000-4000-8000-000000000003_flag.png",
+              "is_image": true,
+              "width": 8,
+              "height": 8
+            }
+          ]
+        },
+        {
+          "type": "PARTIAL_FILE_READ",
+          "ratio": 45
+        },
+        {
+          "type": "REQUEST",
+          "content": "What colour marks the pier?"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "parent_id": 1,
+      "role": "ASSISTANT",
+      "status": "FINISHED",
+      "thinking_enabled": true,
+      "search_enabled": true,
+      "accumulated_token_usage": 64,
+      "inserted_at": "2026-01-02T01:02:07.123456789Z",
+      "fragments": [
+        {
+          "type": "THINK",
+          "content": "Look up the pier guide.",
+          "elapsed_secs": 0.875
+        },
+        {
+          "type": "TOOL_SEARCH",
+          "queries": [
+            "pier colour"
+          ],
+          "results": [
+            {
+              "title": "Pier guide",
+              "url": "https://example.invalid/pier",
+              "snippet": "The pier sign is purple.",
+              "site_name": "Port office",
+              "published_at": "2025-11-18T08:30:00Z"
+            }
+          ],
+          "status": "FINISHED",
+          "stage_id": 2,
+          "group_id": 9
+        },
+        {
+          "type": "TOOL_OPEN",
+          "status": "FINISHED",
+          "stage_id": 2,
+          "group_id": 9,
+          "title": "Pier guide",
+          "url": "https://example.invalid/pier",
+          "snippet": "The pier sign is purple.",
+          "site_name": "Port office",
+          "published_at": "2025-11-18T08:30:00Z"
+        },
+        {
+          "type": "TOOL_FIND",
+          "status": "FINISHED",
+          "pattern": "purple",
+          "stage_id": 2,
+          "group_id": 9
+        },
+        {
+          "type": "READ_LINK",
+          "results": [
+            {
+              "url": "https://example.invalid/pier",
+              "title": "Pier guide",
+              "signature": "synthetic-link-marker"
+            }
+          ]
+        },
+        {
+          "type": "TOOL_IMAGE_SEARCH",
+          "status": "FINISHED",
+          "image_indexes": [
+            0
+          ],
+          "results": [
+            {
+              "title": "Pier sign",
+              "source_page_url": "https://example.invalid/pier",
+              "snippet": "Marker",
+              "site_name": null,
+              "published_at": null
+            }
+          ]
+        },
+        {
+          "type": "TIP",
+          "style": "INFO",
+          "content": "The timetable is incomplete."
+        },
+        {
+          "type": "RESPONSE",
+          "content": "The pier has a purple sign."
+        },
+        {
+          "type": "CONTENT_RISK",
+          "style": "CAUTION",
+          "content": "Check current notices."
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "parent_id": 1,
+      "role": "ASSISTANT",
+      "status": "TIMEOUT",
+      "thinking_enabled": false,
+      "search_enabled": false,
+      "accumulated_token_usage": 29,
+      "inserted_at": "2026-01-02T01:02:10.4Z",
+      "fragments": [
+        {
+          "type": "TEMPLATE_RESPONSE",
+          "content": "The service timed out."
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "parent_id": 2,
+      "role": "USER",
+      "status": "FINISHED",
+      "thinking_enabled": false,
+      "search_enabled": false,
+      "accumulated_token_usage": 71,
+      "inserted_at": "2026-01-02T01:02:17.30Z",
+      "fragments": [
+        {
+          "type": "REQUEST",
+          "content": "Which gate is nearest?"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "parent_id": 4,
+      "role": "ASSISTANT",
+      "status": "FINISHED",
+      "thinking_enabled": false,
+      "search_enabled": false,
+      "accumulated_token_usage": 85,
+      "inserted_at": "2026-01-02T01:02:19.82Z",
+      "fragments": [
+        {
+          "type": "RESPONSE",
+          "content": "Use the west gate."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "created_at": "2026-01-01T00:00:59.000123Z",
+  "version": "1.0",
+  "total_files": 2,
+  "data_files": [
+    {
+      "category": "conversations",
+      "filename": "conversations-000.zip",
+      "export_url": "https://example.invalid/never-fetch/conversations-000.zip"
+    },
+    {
+      "category": "conversations",
+      "filename": "conversations-001.zip",
+      "export_url": "https://example.invalid/never-fetch/conversations-001.zip"
+    }
+  ]
+}

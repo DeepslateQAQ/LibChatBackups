@@ -1,0 +1,164 @@
+name: Build LibChatBackups
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PYTHONUTF8: '1'
+
+jobs:
+  build:
+    name: Build ${{ matrix.rid }}
+    runs-on: ${{ matrix.runner }}
+    strategy: &platforms
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-24.04
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+          - rid: osx-x64
+            runner: macos-15-intel
+          - rid: osx-arm64
+            runner: macos-15
+          - rid: win-x64
+            runner: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - &rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.97.0'
+      - &python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - &node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install build dependencies
+        run: |
+          python -m pip install 'maturin>=1.7,<2'
+          npm --prefix bindings/node ci
+      - name: Build host packages (Unix)
+        if: runner.os != 'Windows'
+        run: bash scripts/build.sh
+      - name: Build host packages (Windows)
+        if: runner.os == 'Windows'
+        run: ./scripts/build.ps1
+      - name: Build and test shared Web assets
+        if: matrix.rid == 'linux-x64'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          npm --prefix bindings/node run build:web
+          CHROMIUM_BIN="$(command -v google-chrome)"
+          export CHROMIUM_BIN
+          npm --prefix bindings/node run test:browser
+          cp -R bindings/node/web dist/web
+      - name: Test native and Python conversions
+        if: matrix.rid == 'linux-x64'
+        run: |
+          cargo test --locked --workspace
+          cargo test --locked -p lcb-codecs --no-default-features --features deepseek --test registry
+          python -m pip install pytest dist/*.whl
+          python -m pytest -q tests bindings/python/tests
+          npm --prefix bindings/node test
+          npm --prefix bindings/node run test:types
+      - &manifest
+        name: Generate SHA-256 manifest
+        id: meta
+        shell: python
+        run: |
+          import hashlib, os, pathlib, tomllib
+          root = pathlib.Path('dist')
+          version = tomllib.loads(pathlib.Path('Cargo.toml').read_text('utf-8'))['workspace']['package']['version']
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print(f'version={version}', file=output)
+          with (root / 'SHA256SUMS').open('w', encoding='utf-8', newline='\n') as sums:
+              for path in sorted(root.rglob('*')):
+                  if path.is_file() and path.name != 'SHA256SUMS':
+                      with path.open('rb') as source:
+                          digest = hashlib.file_digest(source, 'sha256').hexdigest()
+                      print(f'{digest}  {path.relative_to(root).as_posix()}', file=sums)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LibChatBackups-${{ steps.meta.outputs.version }}-${{ matrix.rid }}
+          path: dist/
+          if-no-files-found: error
+
+  assemble:
+    name: Assemble npm and NuGet packages
+    needs: build
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - *python
+      - *node
+      - &dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: LibChatBackups-*
+          path: artifacts
+      - name: Collect native libraries and shared Web assets
+        shell: bash
+        run: |
+          for rid in linux-x64 linux-arm64 osx-x64 osx-arm64 win-x64; do
+            dirs=(artifacts/LibChatBackups-*-"$rid")
+            dir="${dirs[0]}"
+            (cd "$dir" && sha256sum --check --quiet SHA256SUMS)
+            case "$rid" in
+              linux-*) lib=liblcb_ffi.so ;;
+              osx-*) lib=liblcb_ffi.dylib ;;
+              win-*) lib=lcb_ffi.dll ;;
+            esac
+            install -D "$dir/$lib" "artifacts/native/runtimes/$rid/native/$lib"
+            install -D "$dir/native/$rid/lcb_node.node" "bindings/node/native/$rid/lcb_node.node"
+          done
+          cp -R artifacts/LibChatBackups-*-linux-x64/web/. bindings/node/web/
+      - name: Pack NuGet
+        run: dotnet pack bindings/csharp/src/LibChatBackups/LibChatBackups.csproj -c Release -o dist
+      - name: Pack npm
+        working-directory: bindings/node
+        run: npm pack --pack-destination ../../dist
+      - *manifest
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LibChatBackups-${{ steps.meta.outputs.version }}-packages
+          path: dist/
+          if-no-files-found: error
+
+  verify:
+    name: Verify ${{ matrix.rid }}
+    needs: assemble
+    runs-on: ${{ matrix.runner }}
+    strategy: *platforms
+    steps:
+      - uses: actions/checkout@v7
+      - *rust
+      - *python
+      - *node
+      - *dotnet
+      - uses: actions/download-artifact@v8
+        with:
+          name: LibChatBackups-${{ needs.assemble.outputs.version }}-${{ matrix.rid }}
+          path: dist/host
+      - uses: actions/download-artifact@v8
+        with:
+          name: LibChatBackups-${{ needs.assemble.outputs.version }}-packages
+          path: dist/packages
+      - name: Verify packages in isolated consumers
+        run: python scripts/verify-packages.py --dist dist --require-all
