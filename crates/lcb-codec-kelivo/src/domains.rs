@@ -16,6 +16,13 @@ const EXTENSIONS: &str = "extension_entity_rows";
 const META: &str = "chat_storage_meta_rows";
 const RECEIPTS: &[&str] = &["hive_migration_complete_v1", "business_migration_complete_v1"];
 
+// Cuplivo rebuilds the local edit ledger and owns all restored creation batches.
+// Retaining peer marks would disable Retry on the receiving device.
+fn device_local_meta(key: &str) -> bool {
+    matches!(key, "business_user_written_keys_v1" | "business_user_written_keys_seeded_v1")
+        || key.starts_with("creation_received_batch_v1:")
+}
+
 // BusinessEntityKind lists only. In particular, ASR services and environment
 // variables are preferences, not additional extension kinds.
 const LISTS: &[(&str, &str)] = &[
@@ -358,7 +365,7 @@ fn read_row(doc: &mut Document, kind: &str, mut data: Value) -> Result<(), Error
     }
     if kind == "chat_storage_meta" {
         // These receipts describe the newly sealed store, not user records.
-        if RECEIPTS.contains(&id.as_str()) { return Ok(()); }
+        if RECEIPTS.contains(&id.as_str()) || device_local_meta(&id) { return Ok(()); }
     } else {
         data.as_object_mut().ok_or_else(invalid)?.remove("id");
     }
@@ -706,7 +713,7 @@ pub(crate) fn prepare(doc: &mut Document, target: &str, legacy: bool) -> Result<
             match e.id.as_str() {
                 "pending_chat_image_removal_v1" | "pending_chat_image_copies_v1" => { device += 1; return false; }
                 "active_streaming_ids" => return false,
-                _ if RECEIPTS.contains(&e.id.as_str()) => return false,
+                key if RECEIPTS.contains(&key) || device_local_meta(key) => return false,
                 _ => {}
             }
         }

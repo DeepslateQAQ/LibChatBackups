@@ -28,8 +28,8 @@ fn producer(m: &Value, archive: u32) -> Result<Option<&'static str>, Error> {
     let app = m["appVersion"].as_str().ok_or_else(invalid)?;
     let product = app.split_once('+').map_or(app, |s| s.0);
     let vendor = match product {
-        "1.3.1" | "1.3.9" => Some("kelivo"),
-        "4.3.0" | "5.1.0" | "6.0.0" => Some("cuplivo"),
+        "1.3.1" | "1.3.9" | "1.3.10" => Some("kelivo"),
+        "4.3.0" | "5.1.0" | "6.0.0" | "6.1.0" => Some("cuplivo"),
         APP_VERSION if archive == 3 => Some("kelivo"),
         _ => None,
     };

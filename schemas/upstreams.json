@@ -28,9 +28,9 @@
   },
   "kelivo": {
     "repo": "Chevey339/kelivo",
-    "tag": "v1.3.9",
-    "sha": "c6ebb3942debe8c043b79cd4b8720d718d47d087",
-    "published_at": "2026-12-07T03:10:07Z",
+    "tag": "v1.3.10",
+    "sha": "04979dbdfaf252202356e3efa46a3cba47c83e2b",
+    "published_at": "2026-12-14T04:08:41Z",
     "prerelease": false,
     "schemas": {
       "drift_schemas/app_database/drift_schema_v1.json": "f0df6c02d0d73fe1a8d08ef03145b68ff023437887b6e78d2b881e10fbe71804",
@@ -43,11 +43,16 @@
       "drift_schemas/app_database/drift_schema_v9.json": "8bdbc97eddc3b8d15a90d83ac0385e5461d2159323c5864c09c534875bd7cba5"
     },
     "sources": {
-      "lib/core/database/app_database.dart": "e1924493d1d56d787b7c26cf088a761f329583e4b53a4c3dd93c27bbc3f0e3b2",
-      "lib/core/database/backup_content_filter.dart": "8e197149bfae2a529d1d8eb80a7656401429b385b90f9e71e97390890f4db392",
+      "lib/core/database/app_database.dart": "412b2bbba88ed539e0dd98ae43b8f6bfc6f4cfd62597d4743e39c897cc82652f",
+      "lib/core/database/backup_content_filter.dart": "f9c8e700e98a181ab7e55259316eda4581cf3a2c6ce4057a4a8bbc7853fab005",
       "lib/core/database/backup_portability.dart": "dc3f2456a9ea581958aeda35722f2e460ff3076d5dd8c8f35412bebf4d285a7b",
       "lib/core/database/business_data.dart": "1f0cb1842836ebce576aff6132d997f82bb6abfa20310906ec3cb48459ef26a1",
+      "lib/core/database/business_settings_router.dart": "33090c3060bfc8608f463c178261af9b8724fdd24e24b9a8a46113e3e836383f",
+      "lib/core/database/chat_database_repository.dart": "c6cdf8f183f916edac32ee220c55988843c7c719ceffc72da5012f7bc883064a",
       "lib/core/database/schema_migrations.dart": "07f09bb369637593926c138ceee067de47be12b48eeda54e4ed88943e84f9e6f",
+      "lib/core/models/chat_message.dart": "86b8bf3ca749f165cb516b458a3c25a45a6fa2142c5ef4b27cd1083963683ae6",
+      "lib/core/models/token_usage.dart": "b6afb18d3be1975e224aa851e0b591ba14ff739cb742c78183f5d3795a9cb4e5",
+      "lib/core/providers/settings_provider.dart": "89f7fb54b7fd8054d9869332a481bf286e1ea32f21a5061b698a8ec112448ecf",
       "lib/core/services/backup/backup_encryption.dart": "babb5e8356f64a631a6d933ac2a8f2b44c26d4b7383cbab4d787509db1f5f5d7",
       "lib/core/services/backup/backup_settings_validator.dart": "131b855c0f90cac4411f7fe97f015eae9f2a41adce9fabfab9947bf3045dda45",
       "lib/core/services/backup/data_sync.dart": "81a4f5f81ba6ac1e99ec6c98a94f900c82d4190dbd95fbcb8ba640b939e808b3",
@@ -58,9 +63,9 @@
   },
   "cuplivo": {
     "repo": "cuplivo/cuplivo",
-    "tag": "v6.0.0",
-    "sha": "d12dc87ea2ecdf569bc81198ad07a933d18075ac",
-    "published_at": "2026-12-12T15:47:19Z",
+    "tag": "v6.1.0",
+    "sha": "28f3ddf19331bc92aae1571ae4a5877b91172dd6",
+    "published_at": "2026-12-16T12:30:27Z",
     "prerelease": true,
     "schemas": {
       "drift_schemas/app_database/drift_schema_v1.json": "f0df6c02d0d73fe1a8d08ef03145b68ff023437887b6e78d2b881e10fbe71804",
@@ -74,15 +79,18 @@
     "sources": {
       "lib/core/database/app_database.dart": "1efbff9e7ccf94918341681189a13d92b567f50b226c9935b71a2e1a7ef46904",
       "lib/core/database/backup_content_filter.dart": "05b2155924c159a6ded117b401430b0a29c52fef2c9939e2de9f492eed5fe041",
-      "lib/core/database/backup_portability.dart": "bb9e45ee939102cba8985674e2c5fca535a703ce007a67102d9e2343adfd7a0c",
+      "lib/core/database/backup_portability.dart": "622a0835664c96bc4722b1a58d6a2207edb6e0f44315a380890f0d170260218b",
       "lib/core/database/business_data.dart": "88cb7fd437f2a59dc51160e9b58f5c2ac69106edf5fe6684b8d01bee59d9c357",
+      "lib/core/database/business_repository.dart": "71ee20ca1b546d12dc56e6f330b7578a179bf22e0f134fd3b3e5d0af745c59e6",
+      "lib/core/database/business_written_keys.dart": "06c4e5506a3d9227db63694d75b405289d91feb67421456fb9ed5f847c0ebf47",
       "lib/core/database/kelivo_vocabulary.dart": "fe23bea45886eec36858aa8db451915b50603ee0698069cd85d1b405779f7bd5",
+      "lib/core/database/media_repository.dart": "1b22b484c9784767ef4aebb08b2eba97039b41dd916a389c38c682c2d9258667",
       "lib/core/database/schema_migrations.dart": "07f09bb369637593926c138ceee067de47be12b48eeda54e4ed88943e84f9e6f",
       "lib/core/services/backup/backup_archive_format.dart": "e3c38348d30687ba67f258f92ccb8b8ee28db05c1781f1eb7aa71a85b59293c8",
       "lib/core/services/backup/backup_encryption.dart": "7fc4212c8a3e12b3d4f18db8faaca60e0e0a2cbb79816aa2537c4c7844c6e61a",
       "lib/core/services/backup/backup_settings_validator.dart": "717bc834847c8e345cbe7e079fd8758ba02ca086ed1efe6cab3337b53b9b8a22",
       "lib/core/services/backup/data_sync.dart": "8a0b33bbd7b524422528e4f38995c2d371929c289ec7c1326e87ec347c94b137",
-      "lib/core/services/backup/restore_bundle_staging.dart": "47f0190de4704d1c0bc6fa7c48e718f8b7a6f60e5d904d7800aa97ee884887cb"
+      "lib/core/services/backup/restore_bundle_staging.dart": "a226e137d46895450925ae46b2935f3137c1643c9b14c2b6fca464f6ce606cd3"
     }
   }
 }

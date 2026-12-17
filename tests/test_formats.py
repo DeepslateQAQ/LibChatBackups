@@ -316,6 +316,57 @@ def test_simple_tokenizer_source_reads_ordinary_tables(tmp_path):
     assert ("search_tokenizer_changed" in result.codes) == (not uses_simple)
 
 
+@pytest.mark.parametrize("app,version,build", [
+    ("kelivo", 3, "1.3.10+95"),
+    ("cuplivo", 3, "6.1.0+16"),
+    ("cuplivo", 4, "6.1.0+16"),
+])
+def test_current_producer_without_database_evidence(tmp_path, app, version, build):
+    source = make_backup(tmp_path / "settings.zip", app=app, kind="native",
+                         version=version, schema_version=8, settings_only=True)
+    members = _members(source)
+    manifest = json.loads(members["manifest.json"])
+    manifest["appVersion"] = build
+    members["manifest.json"] = json.dumps(manifest).encode()
+    current = _write_zip(tmp_path / "current.zip", members)
+    assert [hit["id"] for hit in libchatbackups.detect(current)] == [app]
+    doc = libchatbackups.parse(current)
+    try:
+        assert doc.format == app
+    finally:
+        doc.close()
+
+
+def test_cuplivo_restore_discards_local_history_but_keeps_portable_meta(tmp_path):
+    source = make_backup(tmp_path / "native.zip", app="cuplivo", kind="native",
+                         version=4, schema_version=8)
+    members = _members(source)
+    name = "database/kelivo.db"
+    db = _payload_db(source, tmp_path)
+    private = {"business_user_written_keys_v1", "business_user_written_keys_seeded_v1",
+               "creation_received_batch_v1:batch-a", "creation_received_batch_v1:batch-b"}
+    portable = "creation_received_batch_v1_extra"
+    with sqlite3.connect(db) as con:
+        con.executemany("INSERT INTO chat_storage_meta_rows (key,value) VALUES (?,?)",
+                        [(key, "device") for key in private | {portable}])
+    con.close()
+    members[name] = db.read_bytes()
+    manifest = json.loads(members["manifest.json"])
+    manifest["appVersion"] = "6.1.0+16"
+    manifest["entries"][name] = {"bytes": len(members[name]),
+                                 "sha256": hashlib.sha256(members[name]).hexdigest()}
+    members["manifest.json"] = json.dumps(manifest).encode()
+    stale = _write_zip(tmp_path / "stale.zip", members)
+    result = _convert(stale, "cuplivo", tmp_path=tmp_path)
+    con = sqlite3.connect(_payload_db(result.path, tmp_path))
+    try:
+        rows = dict(con.execute("SELECT key, value FROM chat_storage_meta_rows"))
+        assert private.isdisjoint(rows)
+        assert rows[portable] == "device"
+    finally:
+        con.close()
+
+
 def test_manifest_hash_mismatch_rejected(tmp_path):
     source = make_backup(tmp_path / "native.zip", app="kelivo",
                          kind="native", version=3, schema_version=3)
@@ -528,6 +579,46 @@ def test_legacy_conversion_rejects_another_conversations_message(tmp_path):
     with pytest.raises(Error) as caught:
         libchatbackups.parse(_write_zip(tmp_path / "wrong-owner.zip", members))
     assert caught.value.code == "input.conflict"
+
+
+def test_kelivo_request_usage_and_subagent_models_round_trip(tmp_path):
+    source = make_backup(tmp_path / "legacy.zip", app="kelivo", kind="json", version=1)
+    members = _members(source)
+    chats = json.loads(members["chats.json"])
+    message = next(row for row in chats["messages"] if row["id"] == KMSG_A2)
+    requests = [
+        {"promptTokens": 2, "completionTokens": 2, "cachedTokens": 1, "totalTokens": 4},
+        {"promptTokens": 1, "completionTokens": 2, "cachedTokens": 0, "totalTokens": 3},
+    ]
+    message.update(promptTokens=3, completionTokens=4, cachedTokens=1, totalTokens=7,
+                   requestCount=2, requestUsages=requests, finishUsage=requests[-1])
+    members["chats.json"] = json.dumps(chats).encode()
+    routes = [[KPROVIDER, "gpt-x"], [KPROVIDER, "vendor::model"]]
+    settings = json.loads(members["settings.json"])
+    settings["subagent_models_v1"] = json.dumps(routes)
+    members["settings.json"] = json.dumps(settings).encode()
+    updated = _write_zip(tmp_path / "with-requests.zip", members)
+
+    native = _convert(updated, "kelivo", tmp_path=tmp_path)
+    con = sqlite3.connect(_payload_db(native.path, tmp_path))
+    try:
+        extras, total = con.execute(
+            "SELECT extras_json, total_tokens FROM message_rows WHERE id=?", (KMSG_A2,)
+        ).fetchone()
+    finally:
+        con.close()
+    assert total == 7
+    assert json.loads(extras)["tokens.byRequest"] == requests
+    assert json.loads(_settings_of(native.path)["subagent_models_v1"]) == routes
+
+    legacy = _convert(native.path, "kelivo", legacy=True, tmp_path=tmp_path)
+    restored = json.loads(_members(legacy.path)["chats.json"])
+    reply = next(row for row in restored["messages"] if row["id"] == KMSG_A2)
+    assert reply["requestUsages"] == requests
+    assert reply["requestCount"] == 2
+    assert reply["finishUsage"] == requests[-1]
+    assert reply["totalTokens"] == 7
+    assert json.loads(_settings_of(legacy.path)["subagent_models_v1"]) == routes
 
 
 def test_legacy_cuplivo_ledger_and_wire_fields(tmp_path):

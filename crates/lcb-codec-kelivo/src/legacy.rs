@@ -309,6 +309,13 @@ fn apply_tool_events(parts: &mut Vec<Value>, events: &[Value]) {
     }
 }
 
+const NUMERIC_EXTRAS: [(&str, &str); 4] = [
+    ("firstTokenMs", "timing.firstTokenMs"),
+    ("reasoningTokens", "tokens.reasoning"),
+    ("cacheWriteTokens", "tokens.cacheWrite"),
+    ("requestCount", "tokens.requests"),
+];
+
 fn raw_message_data(doc: &Document, raw: &Value, conversation: &str, position: usize) -> Result<Entity, Error> {
     let id = text(raw, "id").filter(|s| !s.is_empty()).ok_or_else(bad)?;
     let role = text(raw, "role").filter(|s| !s.is_empty()).ok_or_else(bad)?;
@@ -360,7 +367,11 @@ fn raw_message_data(doc: &Document, raw: &Value, conversation: &str, position: u
         if !finish.is_object() { return Err(bad()); }
         data["last_usage"] = chats::finish_usage(&mut json!({"tokens.finish":finish}));
     }
-    for (source, target) in [("firstTokenMs", "timing.firstTokenMs"), ("reasoningTokens", "tokens.reasoning"), ("cacheWriteTokens", "tokens.cacheWrite")] {
+    // Dispatches can outnumber requests with reported usage, including zero-token replies.
+    if let Some(requests) = raw["requestUsages"].as_array().filter(|items| !items.is_empty()) {
+        data["extras"]["tokens.byRequest"] = Value::Array(requests.clone());
+    }
+    for (source, target) in NUMERIC_EXTRAS {
         if let Some(value) = raw.get(source).filter(|v| v.is_number()) { data["extras"][target] = value.clone(); }
     }
     Ok(Entity::new("message", scoped_id(conversation, id), data))
@@ -785,7 +796,10 @@ fn message_wire(entity: &Entity, conv: &Entity, doc: &Document, target: &str, to
     if let Some(finish) = data.get("last_usage").filter(|v| v.is_object()) {
         output["finishUsage"] = chats::encode_finish(finish);
     } else if let Some(map) = output.as_object_mut() { map.remove("finishUsage"); }
-    for (source, target_key) in [("timing.firstTokenMs", "firstTokenMs"), ("tokens.reasoning", "reasoningTokens"), ("tokens.cacheWrite", "cacheWriteTokens")] {
+    if let Some(requests) = data["extras"]["tokens.byRequest"].as_array().filter(|items| !items.is_empty()) {
+        output["requestUsages"] = Value::Array(requests.clone());
+    } else if let Some(map) = output.as_object_mut() { map.remove("requestUsages"); }
+    for (target_key, source) in NUMERIC_EXTRAS {
         if let Some(value) = data["extras"].get(source).filter(|v| v.is_number()) { output[target_key] = value.clone(); }
         else if let Some(map) = output.as_object_mut() { map.remove(target_key); }
     }
@@ -948,6 +962,60 @@ pub(crate) fn prepare(doc: &mut Document, target: &str) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn request_usages_round_trip_through_drift_and_chat_message_json() {
+        let requests = json!([
+            {"promptTokens":0,"completionTokens":0,"totalTokens":0},
+            {"promptTokens":6,"completionTokens":4,"totalTokens":10,"cachedTokens":2,
+             "reasoningTokens":1,"cacheWriteTokens":3,"futureField":true}
+        ]);
+        let root = json!({
+            "version":1,
+            "conversations":[{"id":"c","title":"Chat","createdAt":1000,"updatedAt":2000,"messageIds":["a"]}],
+            "messages":[{"id":"a","conversationId":"c","role":"assistant","timestamp":2000,"content":"ok",
+                "requestUsages":requests,"requestCount":3,"finishUsage":{"totalTokens":10},
+                "promptTokens":8,"completionTokens":5,"totalTokens":13,"cachedTokens":2,
+                "reasoningTokens":1,"cacheWriteTokens":3}]
+        });
+        let mut doc = Document::new("kelivo");
+        read_document(&mut doc, root, false, Dialect::Ordinal).unwrap();
+        chats::project(&mut doc, "kelivo", false).unwrap();
+        lcb_core::linearize(&mut doc).unwrap();
+        let db = crate::schema::create("kelivo", 9).unwrap();
+        chats::write(&doc, &db, "kelivo").unwrap();
+        let mut restored = Document::new("kelivo");
+        chats::read(&mut restored, &db).unwrap();
+        let message = restored.of("message").next().unwrap();
+        assert_eq!(message.data["extras"]["tokens.byRequest"], requests);
+        assert_eq!(message.data["extras"]["tokens.requests"], 3);
+        let conv = restored.of("conversation").next().unwrap();
+        let wire = message_wire(message, conv, &restored, "kelivo", &mut Map::new(), &mut Map::new()).unwrap();
+        assert_eq!(wire["requestUsages"], requests);
+        assert_eq!(wire["requestCount"], 3);
+        assert_eq!(wire["finishUsage"], json!({"totalTokens":10}));
+        assert_eq!(wire["totalTokens"], 13);
+        assert_eq!(wire["promptTokens"], 8);
+        assert_eq!(wire["completionTokens"], 5);
+        assert_eq!(wire["cachedTokens"], 2);
+        assert_eq!(wire["reasoningTokens"], 1);
+        assert_eq!(wire["cacheWriteTokens"], 3);
+    }
+
+    #[test]
+    fn empty_request_usages_are_omitted_even_with_a_native_json_copy() {
+        let mut doc = Document::new("kelivo");
+        doc.native["legacy"]["container"] = "json".into();
+        let conv = Entity::new("conversation", "c", json!({}));
+        let raw = json!({"id":"a","conversationId":"c","role":"assistant","timestamp":2000,
+            "content":"ok","requestUsages":[],"requestCount":0});
+        let message = raw_message_data(&doc, &raw, "c", 0).unwrap();
+        assert!(message.data["extras"].get("tokens.byRequest").is_none());
+        let wire = message_wire(&message, &conv, &doc, "kelivo", &mut Map::new(), &mut Map::new()).unwrap();
+        assert!(wire.get("requestUsages").is_none());
+        assert_eq!(wire["requestCount"], 0);
+        assert!(wire.get("finishUsage").is_none());
+    }
 
     #[test]
     fn marker_parser_ignores_code_and_inline_literals() {

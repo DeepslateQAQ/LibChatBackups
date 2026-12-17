@@ -20,6 +20,9 @@
 | `cuplivo` | archive 2/3/4 + Drift 1–3、5–9、JSON2、JSONL2、KELIVENC v2/v3 | archive 4 + Drift 8（`--legacy` 为 chats.json v2），仅 AES-256-GCM v3 | 群聊名册、逐条发言者、主动关怀、压缩配置 |
 | `cherry-studio` | 完整、精简与旧版 v7 桌面备份 | v7 ZIP（SQLite + 资源） | 话题树、Agent 会话、文件关联与 FTS |
 
+Kelivo v1.3.10 的原生备份和旧版 JSON 互转时，会保留每次请求的用量和子代理模型设置。
+按 Cuplivo v6.1.0（预发布版）的规则，备份会移除设备本地的编辑记录和创作批次接收标记，以便在恢复后重试创作任务。
+
 只读导入：
 
 | 格式 ID | 说明 |

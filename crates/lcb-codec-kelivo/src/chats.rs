@@ -1014,7 +1014,7 @@ fn project_message(data: &mut Value, native: bool, legacy: bool, report: &mut Ve
         if let Some(extra) = data.get_mut("extras").and_then(Value::as_object_mut) {
             let previous = extra.len();
             extra.retain(|key, _| matches!(key.as_str(), "tokens.reasoning" | "tokens.cacheWrite" |
-                "tokens.requests" | "timing.firstTokenMs" | "timing.firstResponseMs"));
+                "tokens.requests" | "tokens.byRequest" | "timing.firstTokenMs" | "timing.firstResponseMs"));
             loss(report, "message extras", previous - extra.len(), "The target does not understand these message properties.");
         }
         if let Some(usage) = data.get_mut("last_usage") { remove(usage, "native"); }
@@ -1428,6 +1428,23 @@ mod tests {
         let parts = &reread.find("message", &scoped_id("c", "a")).unwrap().data["parts"];
         assert_eq!(parts[3]["raw_payload"], "opaque");
         assert_eq!(parts[1]["native"]["extra"]["future"], true);
+    }
+
+    #[test]
+    fn request_usages_survive_projection_without_replacing_turn_or_finish_totals() {
+        let requests = json!([{"totalTokens":0}, {"totalTokens":7,"cacheWriteTokens":2}]);
+        let mut data = json!({
+            "role":"assistant", "created_ms":0, "parts":[], "usage":{"total":12},
+            "last_usage":{"total":7}, "extras":{"tokens.requests":3,"tokens.byRequest":requests}
+        });
+        let mut report = Vec::new();
+        project_message(&mut data, false, false, &mut report).unwrap();
+        let extras = encode_extras(&data, &HashMap::new());
+        assert_eq!(extras["tokens.byRequest"], requests);
+        assert_eq!(extras["tokens.requests"], 3);
+        assert_eq!(extras["tokens.finish"]["totalTokens"], 7);
+        assert_eq!(data["usage"]["total"], 12);
+        assert!(report.is_empty());
     }
 
     #[test]

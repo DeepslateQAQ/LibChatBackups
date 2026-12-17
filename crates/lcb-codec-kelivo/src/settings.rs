@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 const PROVIDERS: &str = "provider_configs_v1";
 const ORDER: &str = "providers_order_v1";
+const SUBAGENT_MODELS: &str = "subagent_models_v1";
 const OLD_MEMORY: &str = "assistant_memories_v1";
 const ASR: &str = "asr_services_v1";
 const ENV: &str = "environment_variables_v1";
@@ -48,7 +49,7 @@ pub(crate) fn scope(key: &str) -> &'static str {
     match key {
         ENV => "environmentVariables",
         "assistants_v1" | "current_assistant_id_v1" | "orphaned_conversations_assistant_id_v1" => "assistants",
-        "selected_model_v1" | "pinned_models_v1" | "reasoning_choice_by_model_v1"
+        "selected_model_v1" | "pinned_models_v1" | SUBAGENT_MODELS | "reasoning_choice_by_model_v1"
         | "model_selector_collapsed_groups_v1" => "providers",
         OLD_MEMORY | "user_profile_fields_v1" => "memories",
         "compression_templates_v1" | "compression_recipes_v1" => "instructions",
@@ -258,6 +259,19 @@ fn preference(doc: &mut Document, key: &str, mut value: Value) -> Result<(), Err
     }
     if !(value.is_string() || value.is_boolean() || value.is_number()
         || value.as_array().is_some_and(|a| a.iter().all(Value::is_string))) { return Err(invalid()); }
+    // Kelivo stores JSON pairs in a string. Either ID can contain `::`, so
+    // expose both fields to the merge mapper without joining or splitting them.
+    // Preserve unrecognized strings as opaque preferences, as older backups did.
+    if key == SUBAGENT_MODELS {
+        if let Some(routes) = value.as_str().and_then(|s| serde_json::from_str::<Vec<[String; 2]>>(s).ok()) {
+            value = Value::Array(routes.into_iter().map(|[provider, model]| {
+                let mut route = json!({});
+                route["provider_id"] = provider.into();
+                route["model_id"] = model.into();
+                route
+            }).collect());
+        }
+    }
     if matches!(key, INSTRUCTIONS | BOOKS | "assistant_tag_map_v1" | "provider_group_map_v1"
         | "provider_group_collapsed_v1" | "assistant_tag_collapsed_v1") {
         value = decoded(&value)?;
@@ -530,7 +544,13 @@ pub(crate) fn encode(doc: &Document, target: &str, legacy: bool) -> Result<Value
         if key == PROVIDERS || list_kind(key).is_some() { return Err(conflict()); }
         let value = &e.data["value"];
         if value.is_null() { continue; }
-        if key.ends_with("_model_v1") && !key.ends_with("_by_model_v1") {
+        if key == SUBAGENT_MODELS && value.is_array() {
+            let routes = items(value).iter().map(|route| Ok([
+                route["provider_id"].as_str().ok_or_else(invalid)?,
+                route["model_id"].as_str().ok_or_else(invalid)?,
+            ])).collect::<Result<Vec<_>, Error>>()?;
+            output[key] = serde_json::to_string(&routes)?.into();
+        } else if key.ends_with("_model_v1") && !key.ends_with("_by_model_v1") {
             let model = model_preference(doc, value);
             if !model.is_null() { output[key] = model; }
         } else if value.is_object() || value.as_array().is_some_and(|a| !a.iter().all(Value::is_string)) {
@@ -1257,6 +1277,46 @@ mod tests {
         assert!(out.get("assistants_v1").is_none());
         assert!(decoded(&out["search_services_v1"]).unwrap()[0].get("id").is_none());
         assert!(!out.to_string().contains("obsolete"));
+    }
+
+    #[test]
+    fn subagent_models_keep_provider_scope_and_distinct_route_components() {
+        let mut doc = Document::new("kelivo");
+        doc.scope.insert("providers".into());
+        doc.native["manifest"]["scope"] = json!({"providers":true,"settings":false});
+        let routes = json!([["p::a", "b"], ["p", "a::b"]]).to_string();
+        let providers = json!({
+            "p::a": {"models":["b"]},
+            "p": {"models":["a::b"]},
+            "renamed": {"models":["b"]},
+        });
+        decode(&mut doc, &json!({
+            "provider_configs_v1": providers.to_string(),
+            "subagent_models_v1": routes,
+            "subagent_concurrency": 3,
+        })).unwrap();
+        project(&mut doc, "kelivo", false).unwrap();
+        let out = encode(&doc, "kelivo", false).unwrap();
+        assert_eq!(out[SUBAGENT_MODELS], routes);
+        assert!(out.get("subagent_concurrency").is_none());
+
+        let mut pref = doc.get("preference", SUBAGENT_MODELS).unwrap();
+        pref.data["value"][0]["provider_id"] = "renamed".into();
+        doc.apply(vec![Edit::Put(pref)]).unwrap();
+        assert_eq!(encode(&doc, "kelivo", false).unwrap()[SUBAGENT_MODELS],
+            json!([["renamed", "b"], ["p", "a::b"]]).to_string());
+
+        let mut sql = Document::new("kelivo");
+        decode_row(&mut sql, SUBAGENT_MODELS, SUBAGENT_MODELS, json!("[]")).unwrap();
+        overlay(&mut doc, sql).unwrap();
+        assert_eq!(encode(&doc, "kelivo", false).unwrap()[SUBAGENT_MODELS], "[]");
+
+        let mut settings = Document::new("kelivo");
+        settings.scope.insert("settings".into());
+        settings.native["manifest"]["scope"] = json!({"providers":false,"settings":true});
+        decode(&mut settings, &out).unwrap();
+        decode_row(&mut settings, SUBAGENT_MODELS, SUBAGENT_MODELS, json!(routes)).unwrap();
+        assert!(settings.find("preference", SUBAGENT_MODELS).is_none());
     }
 
     #[test]
