@@ -76,16 +76,21 @@ export interface Detection {
 /** Binary input; `Buffer` is accepted because it is a `Uint8Array`. Views with byteOffset/byteLength are honored. */
 export type Bytes = Uint8Array;
 
+/** A filesystem path: a string or raw POSIX path bytes. A bare Uint8Array is always content, never a path. */
+export type PathLike = string | Uint8Array;
+
 export interface NamedInput {
   name: string;
   data: Bytes;
 }
 
-export type Input = string | Bytes | { path: string } | NamedInput | { files: NamedInput[] };
+export type Input = string | Bytes | { path: PathLike } | NamedInput | { files: NamedInput[] };
 
 export interface ParseOptions {
   format?: string | null;
   password?: string | null;
+  /** Additional input paths that write() must not replace, even through aliases. */
+  protectedPaths?: (string | Uint8Array)[];
 }
 
 export interface WriteOptions {
@@ -99,7 +104,19 @@ export interface WriteOptions {
 }
 
 /** Omitted output returns bytes; a path publishes atomically unless force is true. */
-export type OutputOptions = { path: string; force?: boolean } | string;
+export type OutputOptions = { path: PathLike; force?: boolean } | string;
+
+export interface DocumentSummary {
+  format: string;
+  encrypted: boolean;
+  counts: Record<string, number>;
+  assets: {
+    count: number;
+    missing: number;
+    /** Total stored asset bytes; a decimal string when above 2^53. */
+    bytes: number | string;
+  };
+}
 
 export interface WriteResult {
   bytes?: Uint8Array;
@@ -132,6 +149,8 @@ export class Document {
   readonly format: string;
   /** Source diagnostics. Throws after close(). */
   readonly diagnostics: Diagnostic[];
+  /** Aggregate counts and stored/missing asset sizes without reading asset bytes. */
+  summary(): Promise<DocumentSummary>;
   /** Values are copies; out-of-range pages are empty and offset 0 is the first record of the kind. */
   list(kind: string, offset?: number, limit?: number): Promise<Entity[]>;
   get(kind: string, id: string): Promise<Entity>;

@@ -87,6 +87,5 @@ def convert(
     name: str | None = None,
     force: bool = False,
 ) -> dict[str, Any]: ...
-def run_cli(argv: Sequence[str]) -> int: ...
 
 __version__: str

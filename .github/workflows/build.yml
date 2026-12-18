@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      manylinux:
+        type: boolean
+        default: false
+    outputs:
+      version:
+        value: ${{ jobs.assemble.outputs.version }}
 
 permissions:
   contents: read
@@ -48,8 +56,19 @@ jobs:
         run: |
           python -m pip install 'maturin>=1.7,<2'
           npm --prefix bindings/node ci
+      - name: Build release wheel for glibc 2.28+
+        if: runner.os == 'Linux' && inputs.manylinux
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
+        with:
+          rust-toolchain: '1.97.0'
+          manylinux: '2_28'
+          container: quay.io/pypa/manylinux_2_28_${{ matrix.rid == 'linux-x64' && 'x86_64' || 'aarch64' }}:latest
+          docker-options: -e CARGO_TARGET_DIR=/tmp/lcb-target
+          args: --release --locked --out wheels -i python3.12
       - name: Build host packages (Unix)
         if: runner.os != 'Windows'
+        env:
+          LCB_USE_MANYLINUX_WHEEL: ${{ runner.os == 'Linux' && inputs.manylinux == true }}
         run: bash scripts/build.sh
       - name: Build host packages (Windows)
         if: runner.os == 'Windows'
@@ -70,7 +89,8 @@ jobs:
           cargo test --locked --workspace
           cargo test --locked -p lcb-codecs --no-default-features --features deepseek --test registry
           python -m pip install pytest dist/*.whl
-          python -m pytest -q tests bindings/python/tests
+          python -m pytest -q tests bindings/python/tests \
+            --ignore=tests/test_cli.py --ignore=tests/test_output.py
           npm --prefix bindings/node test
           npm --prefix bindings/node run test:types
       - &manifest
@@ -134,6 +154,14 @@ jobs:
       - name: Pack npm
         working-directory: bindings/node
         run: npm pack --pack-destination ../../dist
+      - name: Test installed npm commands with raw Linux paths and a PTY
+        run: |
+          python -m pip install pytest
+          npm install --prefix "$RUNNER_TEMP/cli" --offline --ignore-scripts --no-audit --no-fund "$PWD"/dist/*.tgz
+          export LCB_BINARY="$RUNNER_TEMP/cli/node_modules/.bin/lcb"
+          test -x "$LCB_BINARY"
+          test -x "$RUNNER_TEMP/cli/node_modules/.bin/rikkelivo"
+          python -m pytest -q tests/test_cli.py tests/test_output.py
       - *manifest
       - uses: actions/upload-artifact@v7
         with:

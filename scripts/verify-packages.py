@@ -182,6 +182,29 @@ def require_success(proc, what: str):
     return proc
 
 
+def verify_zip_output(output: Path, what: str) -> tuple[int, int]:
+    if not output.is_file():
+        raise CheckFailed(f"{what} reported success but wrote no output file")
+    size = output.stat().st_size
+    if size == 0:
+        raise CheckFailed(f"{what} output file is empty")
+    with output.open("rb") as handle:
+        magic = handle.read(4)
+    if not magic.startswith(b"PK"):
+        raise CheckFailed(f"{what} output is not a ZIP archive (magic {magic!r})")
+    try:
+        with zipfile.ZipFile(output) as archive:
+            names = archive.namelist()
+            if not names:
+                raise CheckFailed(f"{what} output ZIP archive has no entries")
+            bad = archive.testzip()
+    except zipfile.BadZipFile as error:
+        raise CheckFailed(f"{what} output is not a valid ZIP archive: {error}") from error
+    if bad is not None:
+        raise CheckFailed(f"{what} output ZIP entry failed CRC check: {bad}")
+    return size, len(names)
+
+
 def find_wheel(ctx: Context):
     wheels = sorted(
         ctx.dist.rglob("*.whl"), key=lambda p: rel_rank(p, ctx.dist, ctx.host_rid)
@@ -276,19 +299,6 @@ def find_sdk_prefix(ctx: Context):
 
     configs.sort(key=rank)
     return sdk_prefix_from_config(configs[0])
-
-
-def find_host_cli(ctx: Context):
-    expected = executable_name("lcb")
-    matches = [
-        path
-        for path in ctx.dist.rglob(expected)
-        if path.is_file() and path.name == expected and host_scoped_ok(path, ctx)
-    ]
-    if not matches:
-        return None
-    matches.sort(key=lambda p: rel_rank(p, ctx.dist, ctx.host_rid))
-    return matches[0]
 
 
 RUST_DEFAULT_MAIN = r'''
@@ -531,6 +541,11 @@ def check_python(ctx: Context) -> str:
     wheel = find_wheel(ctx)
     if wheel is None:
         raise SkipCheck("no Python wheel found in dist")
+    with zipfile.ZipFile(wheel) as archive:
+        for path in archive.namelist():
+            if path.endswith(".dist-info/entry_points.txt"):
+                if re.search(rb"(?m)^(?:lcb|rikkelivo)\s*=", archive.read(path)):
+                    raise CheckFailed("wheel must not shadow npm commands")
     site = ctx.tmp / "python-site"
     site.mkdir(parents=True, exist_ok=True)
     python = sys.executable
@@ -567,20 +582,31 @@ def check_python(ctx: Context) -> str:
 NODE_CHECK = r'''
 import { parse } from '@deepslateqaq/lcb';
 
-const fixture = process.argv[2];
-const document = await parse(fixture);
-const format = document.format;
-const diagnostics = document.diagnostics;
-if (typeof document.close === 'function') {
-  await document.close();
+const [fixture, converted] = process.argv.slice(2);
+
+async function verify(input, expected) {
+  const document = await parse(input);
+  try {
+    if (document.format !== expected) {
+      throw new Error(`unexpected format: ${document.format}`);
+    }
+    if (!Array.isArray(document.diagnostics)) {
+      throw new Error('diagnostics is not an array');
+    }
+    if (expected === 'kelivo') {
+      const conversations = await document.list('conversation', 0, 10);
+      if (conversations.length < 2) {
+        throw new Error(`unexpected converted conversation count: ${conversations.length}`);
+      }
+    }
+  } finally {
+    await document.close();
+  }
 }
-if (format !== 'chatgpt') {
-  throw new Error(`unexpected format: ${format}`);
-}
-if (!Array.isArray(diagnostics)) {
-  throw new Error('diagnostics is not an array');
-}
-console.log(format);
+
+await verify(fixture, 'chatgpt');
+await verify(converted, 'kelivo');
+console.log('chatgpt -> kelivo');
 '''
 
 
@@ -610,6 +636,12 @@ def check_node(ctx: Context) -> str:
     if tarball is None:
         raise SkipCheck("no npm tarball found in dist")
     rids = tarball_native_rids(tarball)
+    expected_rids = {"linux-x64", "linux-arm64", "osx-x64", "osx-arm64", "win-x64"}
+    missing_rids = sorted(expected_rids - set(rids))
+    if missing_rids:
+        raise CheckFailed(
+            f"npm tarball is missing native modules: {', '.join(missing_rids)}"
+        )
     if ctx.host_rid not in rids:
         raise SkipCheck(f"npm tarball has no native module for {ctx.host_rid}")
     npm = shutil.which("npm")
@@ -643,61 +675,47 @@ def check_node(ctx: Context) -> str:
     if proc.returncode != 0:
         output = tail((proc.stderr or "") + "\n" + (proc.stdout or ""))
         raise CheckFailed(f"npm install failed: {output}")
+    # Address the installed shims directly, never an existing global command.
+    def run_bin(name, *args):
+        shim = consumer / "node_modules" / ".bin" / (name + (".cmd" if os.name == "nt" else ""))
+        if not shim.is_file():
+            raise CheckFailed(f"npm install did not create {shim}")
+        return run_cmd([str(shim), *args], cwd=consumer, timeout=120)
+
+    output = consumer / "kelivo-output.zip"
+    convert = run_bin("lcb", str(ctx.fixture), "--to", "kelivo", "-o", output.name)
+    require_success(convert, "npm-installed lcb conversion")
+    size, entries = verify_zip_output(output, "npm-installed lcb conversion")
     script = consumer / "check.mjs"
     script.write_text(NODE_CHECK, encoding="utf-8")
     proc = run_cmd(
-        [node, str(script), str(ctx.fixture.resolve())], cwd=consumer, timeout=300
-    )
-    if proc.returncode != 0:
-        output = tail((proc.stderr or "") + "\n" + (proc.stdout or ""))
-        raise CheckFailed(f"Node consumer failed: {output}")
-    actual = proc.stdout.strip()
-    if actual != "chatgpt":
-        raise CheckFailed(f"unexpected Node parse result: {actual!r}")
-    return f"parsed tests/fixtures/chatgpt-parts (native: {', '.join(rids)})"
-
-
-def check_cli(ctx: Context) -> str:
-    cli = find_host_cli(ctx)
-    if cli is None:
-        raise SkipCheck(f"no lcb CLI for {ctx.host_rid} in dist")
-    work = ctx.tmp / "cli-consumer"
-    work.mkdir(parents=True, exist_ok=True)
-    executable = work / cli.name
-    shutil.copy2(cli, executable)
-    executable.chmod(0o755)
-    output = work / "kelivo-output.zip"
-    proc = subprocess.run(
-        [str(executable), str(ctx.fixture), "--to", "kelivo", "-o", str(output)],
-        cwd=work,
-        stdin=subprocess.DEVNULL,
-        text=True,
-        capture_output=True,
+        [node, str(script), str(ctx.fixture), str(output)],
+        cwd=consumer,
         timeout=300,
     )
     if proc.returncode != 0:
-        detail = tail((proc.stderr or "") + "\n" + (proc.stdout or ""))
-        raise CheckFailed(f"CLI conversion failed (exit {proc.returncode}): {detail}")
-    if not output.is_file():
-        raise CheckFailed("CLI reported success but wrote no output file")
-    size = output.stat().st_size
-    if size == 0:
-        raise CheckFailed("CLI output file is empty")
-    with output.open("rb") as handle:
-        magic = handle.read(4)
-    if not magic.startswith(b"PK"):
-        raise CheckFailed(f"CLI output is not a ZIP archive (magic {magic!r})")
-    try:
-        with zipfile.ZipFile(output) as archive:
-            names = archive.namelist()
-            if not names:
-                raise CheckFailed("CLI output ZIP archive has no entries")
-            bad = archive.testzip()
-    except zipfile.BadZipFile as error:
-        raise CheckFailed(f"CLI output is not a valid ZIP archive: {error}") from error
-    if bad is not None:
-        raise CheckFailed(f"CLI output ZIP entry failed CRC check: {bad}")
-    return f"converted fixture to kelivo ZIP ({size} bytes, {len(names)} entries)"
+        output_text = tail((proc.stderr or "") + "\n" + (proc.stdout or ""))
+        raise CheckFailed(f"Node consumer failed: {output_text}")
+    if proc.stdout.strip() != "chatgpt -> kelivo":
+        raise CheckFailed(f"unexpected Node parse result: {proc.stdout!r}")
+    usage = run_bin("lcb", "--to", "kelivo")
+    if usage.returncode != 2:
+        detail = tail((usage.stderr or "") + "\n" + (usage.stdout or ""))
+        raise CheckFailed(
+            f"npm-installed lcb usage error exited {usage.returncode} "
+            f"(expected 2): {detail}"
+        )
+    alias = run_bin("rikkelivo", "--version")
+    require_success(alias, "npm-installed rikkelivo --version")
+    version_output = alias.stdout.strip()
+    if version_output != f"rikkelivo, version {ctx.version}":
+        raise CheckFailed(
+            f"unexpected rikkelivo --version output: {version_output!r}"
+        )
+    return (
+        f"parsed fixture and converted it with local lcb to kelivo ZIP "
+        f"({size} bytes, {entries} entries; native: {', '.join(rids)})"
+    )
 
 
 CPP_CMAKE = r'''
@@ -980,7 +998,6 @@ CHECKS = [
     ("python-wheel-parse", check_python),
     ("node-package-parse", check_node),
     ("cpp-sdk-parse", check_cpp),
-    ("cli-convert-kelivo", check_cli),
     ("csharp-nuget-parse", check_csharp),
 ]
 

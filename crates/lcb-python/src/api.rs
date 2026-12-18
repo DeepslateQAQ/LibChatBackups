@@ -10,7 +10,6 @@ use pyo3::types::{
     PyAnyMethods, PyBool, PyByteArray, PyByteArrayMethods, PyBytes, PyDict, PyInt, PyList,
     PySequence, PyString, PyTuple,
 };
-use std::ffi::OsString;
 use std::path::PathBuf;
 
 fn input_from_py(source: &Bound<'_, PyAny>, name: Option<String>) -> PyResult<lcb_codecs::Input> {
@@ -242,12 +241,6 @@ fn convert(
     write_result(py, result, writer)
 }
 
-/// Entry point shared by the `lcb` and `rikkelivo` console scripts.
-#[pyfunction]
-fn run_cli(py: Python<'_>, argv: Vec<OsString>) -> i32 {
-    py.allow_threads(move || lcb_cli::run(argv))
-}
-
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(formats, module)?)?;
     module.add_function(wrap_pyfunction!(detect, module)?)?;
@@ -255,6 +248,5 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(prepare, module)?)?;
     module.add_function(wrap_pyfunction!(write, module)?)?;
     module.add_function(wrap_pyfunction!(convert, module)?)?;
-    module.add_function(wrap_pyfunction!(run_cli, module)?)?;
     Ok(())
 }

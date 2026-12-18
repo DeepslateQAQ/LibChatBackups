@@ -38,6 +38,20 @@ test('prepare and write to bytes', async () => {
   }
 });
 
+test('auxiliary inputs are protected even through convert and force', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'lcb-node-protect-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const target = join(dir, 'existing.zip');
+  const options = { format: 'kelivo', strict: false };
+  await convert(FIXTURE, undefined, options, target);
+  const original = readFileSync(target);
+  await assert.rejects(
+    convert(FIXTURE, { protectedPaths: [target] }, options, { path: target, force: true }),
+    { code: 'output.protected' },
+  );
+  assert.deepEqual(readFileSync(target), original);
+});
+
 test('prepare keeps loss diagnostics and strict write refuses before publishing', async () => {
   const doc = await parse(FIXTURE);
   const plan = await prepare(doc, { format: 'kelivo' });

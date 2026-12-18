@@ -2,11 +2,10 @@
 # Build LibChatBackups for the host Windows platform into dist/.
 #
 # Outputs:
-#   dist/lcb.exe, dist/rikkelivo.exe              single-file CLI binaries
 #   dist/lcb_ffi.dll                              FFI cdylib
 #   dist/*.whl                                    abi3 Python wheel
 #   dist/sdk/                                     relocatable C++17 CMake SDK
-#   dist/native/<rid>/lcb_node.node              Node.js addon (win-x64 or win-arm64)
+#   dist/native/<rid>/lcb_node.node               Node.js addon (win-x64 or win-arm64)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -64,13 +63,7 @@ $ffiName = "lcb_ffi.dll"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 $releaseDir = Join-Path $targetDir "release"
 
-# 1. CLI: both entry points, built from the same lcb-cli crate.
-Write-Host "==> Building CLI binaries (lcb, rikkelivo)"
-Invoke-Checked "cargo" @("build", "--locked", "--release", "-p", "lcb-cli", "--bins")
-Copy-Item -Force (Join-Path $releaseDir "lcb.exe") (Join-Path $dist "lcb.exe")
-Copy-Item -Force (Join-Path $releaseDir "rikkelivo.exe") (Join-Path $dist "rikkelivo.exe")
-
-# 2. FFI cdylib shared by the C/C++ and C# bindings.
+# 1. FFI cdylib shared by the C/C++ and C# bindings.
 Write-Host "==> Building FFI library ($ffiName)"
 Invoke-Checked "cargo" @("build", "--locked", "--release", "-p", "lcb-ffi")
 Copy-Item -Force (Join-Path $releaseDir $ffiName) (Join-Path $dist $ffiName)
@@ -83,7 +76,7 @@ if (Test-Path $importLib) {
     }
 }
 
-# 3. Python abi3 wheel (maturin).
+# 2. Python abi3 wheel (maturin).
 Write-Host "==> Building abi3 Python wheel"
 if (Get-Command maturin -ErrorAction SilentlyContinue) {
     Invoke-Checked "maturin" @("build", "--release", "--locked", "--out", $dist)
@@ -93,7 +86,7 @@ if (Get-Command maturin -ErrorAction SilentlyContinue) {
     Fail "maturin not found; install it with 'pip install maturin'"
 }
 
-# 4. Relocatable C++ CMake SDK.
+# 3. Relocatable C++ CMake SDK.
 $cppProject = Join-Path $root "bindings\cpp"
 $cppCMake = Join-Path $cppProject "CMakeLists.txt"
 if (-not (Test-Path $cppCMake)) {
@@ -135,7 +128,7 @@ if ((Test-Path $distPlainImportLib) -and -not (Test-Path (Join-Path $sdkLibDir "
     Copy-Item -Force $distPlainImportLib (Join-Path $sdkLibDir "lcb_ffi.lib")
 }
 
-# 5. Node.js native addon.
+# 4. Node.js native addon.
 $nodeProject = Join-Path $root "bindings\node"
 if (-not (Test-Path (Join-Path $nodeProject "package.json"))) {
     Fail "bindings/node/package.json is missing"
@@ -159,7 +152,6 @@ New-Item -ItemType Directory -Force -Path $distNodeDir | Out-Null
 Copy-Item -Force $nodeAddon (Join-Path $distNodeDir "lcb_node.node")
 
 Write-Host "Built LibChatBackups for $rid in $dist"
-Write-Host "  CLI:    $(Join-Path $dist 'lcb.exe'), $(Join-Path $dist 'rikkelivo.exe')"
 Write-Host "  FFI:    $(Join-Path $dist $ffiName)"
 Write-Host "  SDK:    $sdkDir"
 Write-Host "  Node:   $(Join-Path $distNodeDir 'lcb_node.node')"

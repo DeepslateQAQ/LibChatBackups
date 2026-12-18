@@ -5,11 +5,7 @@
 // the shared lossless codec in lib/precision.js, which keeps 64-bit integers
 // above 2^53 as decimal strings instead of rounding them through a Number.
 
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
+import { loadNative } from './lib/native.js';
 import {
   makeNumberAllower,
   parseJsonLossless,
@@ -25,32 +21,6 @@ export {
   stringifyJsonLossless,
   makeNumberAllower,
 } from './lib/precision.js';
-
-const require = createRequire(import.meta.url);
-const packageDir = dirname(fileURLToPath(import.meta.url));
-
-function platformRid() {
-  const platform =
-    process.platform === 'darwin' ? 'osx' : process.platform === 'win32' ? 'win' : process.platform;
-  return `${platform}-${process.arch}`;
-}
-
-function loadNative() {
-  const rid = platformRid();
-  const candidates = [
-    join(packageDir, 'native', rid, 'lcb_node.node'),
-    join(packageDir, 'native', `${process.platform}-${process.arch}`, 'lcb_node.node'),
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return require(candidate);
-  }
-  const error = new Error(
-    `The LibChatBackups native module is missing; build it with "npm run build:native" (expected native/${rid}/lcb_node.node)`,
-  );
-  error.code = 'native.not_found';
-  error.diagnostics = [];
-  throw error;
-}
 
 const native = loadNative();
 
@@ -145,6 +115,12 @@ function encodeFiles(files) {
   return { json: JSON.stringify({ files: wire }), buffers };
 }
 
+function encodePath(path, code, message) {
+  if (typeof path === 'string') return path;
+  if (isBytes(path)) return Array.from(path);
+  throw makeError(code, message);
+}
+
 function encodeInput(input) {
   if (typeof input === 'string') {
     return { json: JSON.stringify({ path: input }), buffers: [] };
@@ -154,8 +130,17 @@ function encodeInput(input) {
   }
   if (input && typeof input === 'object') {
     if (Array.isArray(input)) return encodeFiles(input);
-    if (typeof input.path === 'string') {
-      return { json: JSON.stringify({ path: input.path }), buffers: [] };
+    if (input.path !== undefined) {
+      return {
+        json: JSON.stringify({
+          path: encodePath(
+            input.path,
+            'input.invalid',
+            'The input path must be a string or Uint8Array',
+          ),
+        }),
+        buffers: [],
+      };
     }
     if (Array.isArray(input.files)) return encodeFiles(input.files);
     const data = input.data ?? input.bytes;
@@ -175,7 +160,26 @@ function encodeParseOptions(options) {
   if (typeof options !== 'object' || Array.isArray(options)) {
     throw makeError('options.invalid', 'The parse options must be an object');
   }
-  return JSON.stringify(options);
+  const wire = {};
+  for (const key of Object.keys(options)) {
+    const value = options[key];
+    if (key === 'protectedPaths') {
+      if (value === undefined) continue;
+      if (!Array.isArray(value)) {
+        throw makeError('options.invalid', 'protectedPaths must be an array of paths');
+      }
+      wire.protectedPaths = value.map((path) =>
+        encodePath(
+          path,
+          'options.invalid',
+          'Each protected path must be a string or Uint8Array',
+        ),
+      );
+    } else {
+      wire[key] = value;
+    }
+  }
+  return JSON.stringify(wire);
 }
 
 function encodeWriteOptions(options) {
@@ -191,11 +195,16 @@ function encodeWriteOptions(options) {
 function encodeOutput(output) {
   if (output === undefined || output === null) return null;
   if (typeof output === 'string') return JSON.stringify({ path: output, force: false });
-  if (typeof output === 'object' && !Array.isArray(output) && typeof output.path === 'string') {
+  if (output && typeof output === 'object' && !Array.isArray(output) && output.path !== undefined) {
     if (output.force !== undefined && typeof output.force !== 'boolean') {
       throw makeError('options.invalid', 'The force flag must be a boolean');
     }
-    return JSON.stringify({ path: output.path, force: output.force });
+    const path = encodePath(
+      output.path,
+      'options.invalid',
+      'The output path must be a string or Uint8Array',
+    );
+    return JSON.stringify({ path, force: output.force });
   }
   throw makeError('options.invalid', 'Output must be omitted, a path string or { path, force }');
 }
@@ -236,6 +245,12 @@ export class Document {
 
   async get(kind, id) {
     const text = await call(() => this._handle.get(kind, id));
+    return parseJsonLossless(text);
+  }
+
+  async summary() {
+    this._ensureOpen();
+    const text = await call(() => this._handle.summary());
     return parseJsonLossless(text);
   }
 

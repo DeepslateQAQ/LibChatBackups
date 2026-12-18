@@ -508,16 +508,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lcb-cli"
-version = "0.2.0"
-dependencies = [
- "lcb-codecs",
- "libc",
- "tempfile",
- "zeroize",
-]
-
-[[package]]
 name = "lcb-codec-chatgpt"
 version = "0.2.0"
 dependencies = [
@@ -696,7 +686,6 @@ dependencies = [
 name = "lcb-python"
 version = "0.2.0"
 dependencies = [
- "lcb-cli",
  "lcb-codecs",
  "pyo3",
  "serde",

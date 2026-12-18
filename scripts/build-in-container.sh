@@ -8,8 +8,8 @@
 # Environment:
 #   LCB_CONTAINER_IMAGE  container image (default: ubuntu:24.04)
 #
-# Outputs are written to dist/ in the repository (CLI binaries, FFI library,
-# abi3 wheel, CMake SDK, Node.js addon and Web assets).
+# Outputs are written to dist/ in the repository (FFI library, abi3 wheel,
+# CMake SDK, Node.js addon and Web assets).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

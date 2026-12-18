@@ -1,16 +1,14 @@
-"""CLI contract against the real Rust binaries: usage, exit codes, the
-non-interactive parameter mode, deprecated syntax and the PTY wizard.
-
-The binaries are located through ``LCB_BINARY`` or the workspace ``target``
-directories.  Nothing here imports the retired Python CLI or Click.
-"""
+"""Test the Node.js command line, including the interactive wizard under a PTY."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import select
 import subprocess
+import sys
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,41 +22,7 @@ except ImportError:  # pragma: no cover - Windows
     pty = None
 
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
 _LATEST_ROOM = 35
-
-
-def _binary(name: str = "lcb") -> Path:
-    """Resolve one of the crate's binaries without ever using PATH."""
-    override = os.environ.get("LCB_BINARY")
-    if override:
-        base = Path(override)
-        candidate = base
-        if name != "lcb":
-            suffix = base.suffix if base.suffix.lower() == ".exe" else ""
-            candidate = base.with_name(name + suffix)
-        if candidate.is_file():
-            return candidate
-        pytest.skip(
-            f"LCB_BINARY is set to {base}, but the {name} binary is missing")
-    suffix = ".exe" if os.name == "nt" else ""
-    for profile in ("release", "debug"):
-        candidate = _REPO_ROOT / "target" / profile / f"{name}{suffix}"
-        if candidate.is_file():
-            return candidate
-    pytest.skip(
-        f"{name} was not found under target/release or target/debug; "
-        "build it with `cargo build -p lcb-cli --bins` or set LCB_BINARY")
-
-
-@pytest.fixture(scope="session")
-def lcb() -> Path:
-    return _binary("lcb")
-
-
-@pytest.fixture(scope="session")
-def rikkelivo() -> Path:
-    return _binary("rikkelivo")
 
 
 @dataclass
@@ -68,11 +32,11 @@ class _Result:
     stderr: str
 
 
-def _run(binary: Path, args, *, cwd: Path | None = None,
+def _run(binary: list[str], args, *, cwd: Path | None = None,
          timeout: int = 120) -> _Result:
     """Run non-interactively; stdin is never a terminal and cannot hang."""
     completed = subprocess.run(
-        [str(binary), *(str(arg) for arg in args)],
+        [*binary, *(str(arg) for arg in args)],
         cwd=cwd,
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -80,24 +44,24 @@ def _run(binary: Path, args, *, cwd: Path | None = None,
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
-        env={**os.environ, "TERM": "dumb"},
+        env={**os.environ, "TERM": "dumb", "LC_ALL": "zh_CN.UTF-8"},
     )
     return _Result(completed.returncode, completed.stdout, completed.stderr)
 
 
-def _run_pty(binary: Path, args, answers: str, *, cwd: Path,
+def _run_pty(binary: list[str], args, answers: str, *, cwd: Path,
              timeout: int = 60) -> _Result:
     """Run the wizard with stdin/stdout on a PTY and feed prepared answers."""
     assert pty is not None
     master, slave = pty.openpty()
     try:
         process = subprocess.Popen(
-            [str(binary), *(str(arg) for arg in args)],
+            [*binary, *(str(arg) for arg in args)],
             cwd=cwd,
             stdin=slave,
             stdout=slave,
             stderr=subprocess.PIPE,
-            env={**os.environ, "TERM": "xterm"},
+            env={**os.environ, "TERM": "xterm", "LC_ALL": "zh_CN.UTF-8"},
         )
     finally:
         os.close(slave)
@@ -213,7 +177,9 @@ def test_lossy_success_is_exit_zero_and_stderr(lcb, tmp_path):
     assert result.returncode == 0
     assert "转换完成" in result.stdout
     assert "损失[" in result.stderr
-    assert "workspace" in result.stderr
+    assert "损失[工作区]" in result.stderr
+    assert "[workspace_metadata_only]" in result.stderr
+    assert "Only workspace metadata" not in result.stderr
 
 
 def test_default_output_latest_and_legacy_names(lcb, tmp_path):
@@ -248,13 +214,36 @@ def test_output_is_relative_to_caller_cwd(lcb, tmp_path):
     assert not (tmp_path / "relative.zip").exists()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX pipe semantics")
+@pytest.mark.parametrize("command", ["formats", "view", "bad-flag"])
+def test_closed_cli_pipe_preserves_exit_status(lcb, tmp_path, command):
+    args = [command]
+    if command == "view":
+        args.append(make_backup(tmp_path / "backup.zip", app="kelivo", kind="json", version=1))
+    usage_error = command == "bad-flag"
+    if usage_error:
+        args = ["--bad-flag"]
+    # Close the reader before spawning: small outputs can otherwise fit in the
+    # pipe before a real consumer has a chance to exit.
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "wb") as pipe:
+        result = subprocess.run(
+            [*lcb, *args], stdin=subprocess.DEVNULL, timeout=15,
+            stdout=subprocess.PIPE if usage_error else pipe,
+            stderr=pipe if usage_error else subprocess.PIPE,
+        )
+    assert result.returncode == (2 if usage_error else 0)
+    assert (result.stdout if usage_error else result.stderr) == b""
+
+
 def test_failure_prints_no_success_summary(lcb, tmp_path):
     source = tmp_path / "broken.zip"
     source.write_bytes(b"not a zip")
     result = _run(lcb, [source, "--to", "kelivo"])
     assert result.returncode == 1
     assert "转换完成" not in result.stdout
-    assert "error:" in result.stderr
+    assert "错误" in result.stderr and "format.unknown" in result.stderr
 
 
 def test_readable_unicode_and_markup_paths(lcb, tmp_path):
@@ -265,6 +254,24 @@ def test_readable_unicode_and_markup_paths(lcb, tmp_path):
     assert result.returncode == 0
     assert output.exists()
     assert read_observables(output)["kind"] == "rh-sqlite"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="raw Linux argv bytes")
+@pytest.mark.parametrize("name", ["lcb", "rikkelivo"])
+def test_non_utf8_source_path_preserves_raw_bytes(name, tmp_path, request):
+    cli = request.getfixturevalue(name)
+    source = make_backup(tmp_path / os.fsdecode(b"src-\xff.zip"), app="kelivo",
+                         kind="json", version=1)
+    original = source.read_bytes()
+    # A lossy argv decoder must not redirect the read to this different file.
+    (tmp_path / "src-\ufffd.zip").write_bytes(b"not a backup")
+    args = [source.name, "--to", "kelivo", "-o"]
+    rejected = _run(cli, [*args, source.name, "--force"], cwd=tmp_path)
+    assert rejected.returncode == 1 and "output.protected" in rejected.stderr
+    result = _run(cli, [*args, "converted.zip"], cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert read_observables(tmp_path / "converted.zip")["conversations"] == 2
+    assert source.read_bytes() == original
 
 
 def test_read_only_target_is_usage_error(lcb, tmp_path):
@@ -294,6 +301,7 @@ def test_strict_lossy_conversion_refuses_output(lcb, tmp_path):
     result = _run(lcb, [source, "--to", "kelivo", "--strict", "-o", output])
     assert result.returncode == 1
     assert "convert.lossy" in result.stderr
+    assert "严格模式" in result.stderr and "损失[工作区]" in result.stderr
     assert "转换完成" not in result.stdout
     assert not output.exists()
 
@@ -463,16 +471,26 @@ def test_output_named_like_command_is_not_dispatched(lcb, tmp_path):
 # Wizard under a real PTY: prompt order, default-No and cancellation
 # ---------------------------------------------------------------------------
 
+@pytest.mark.skipif(pty is None, reason="interactive picker needs a POSIX PTY")
+@pytest.mark.parametrize("keys", ["\x1b[B", "\t", "cupl"])
+def test_wizard_navigates_and_filters_writable_targets(lcb, tmp_path, keys):
+    source = make_backup(tmp_path / "src.zip", app="kelivo", kind="json", version=1)
+    output = tmp_path / "picked.zip"
+    result = _run_pty(lcb, ["convert", source, "-o", output], keys + "\ny\n", cwd=tmp_path)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    with zipfile.ZipFile(output) as archive:
+        assert json.loads(archive.read("manifest.json"))["formatVersion"] == 4
+
+
 @pytest.mark.skipif(pty is None, reason="interactive wizard needs a POSIX PTY")
 def test_wizard_prompt_order_defaults_to_no_and_cancels(lcb, tmp_path):
     source = make_backup(tmp_path / "src.zip", app="kelivo", kind="json",
                          version=1)
     result = _run_pty(lcb, [source], "\n\n", cwd=tmp_path)
     assert result.returncode == 130
-    prompts = ["检测结果", "目标应用:", "转换预览", "开始转换并发布？"]
+    prompts = ["检测结果", "目标应用:", "转换预览", "[y/N]"]
     positions = [result.stdout.index(prompt) for prompt in prompts]
     assert positions == sorted(positions)
-    assert "[y/N]" in result.stdout
     assert "已取消" in result.stderr
     assert not (tmp_path / "src.kelivo.zip").exists()
 
@@ -498,8 +516,8 @@ def test_wizard_confirmations_publish_replacing_existing(lcb, tmp_path):
     output.write_bytes(b"old")
     result = _run_pty(lcb, [source], "\ny\ny\n", cwd=tmp_path)
     assert result.returncode == 0
-    assert result.stdout.index("已存在，覆盖？") < \
-        result.stdout.index("开始转换并发布？")
+    first = result.stdout.index("[y/N]", result.stdout.index("已存在，覆盖？"))
+    assert first < result.stdout.rindex("[y/N]") < result.stdout.index("转换完成")
     assert "转换完成" in result.stdout
     assert "仅替换" in result.stderr
     assert read_observables(output)["conversations"] == 2
@@ -514,9 +532,9 @@ def test_wizard_hides_output_password_and_restores_echo_on_mismatch(lcb, tmp_pat
     master, slave = pty.openpty()
     try:
         process = subprocess.Popen(
-            [lcb, source, "--to", "kelivo", "--encryption", "aes256gcm", "-o", output],
+            [*lcb, source, "--to", "kelivo", "--encryption", "aes256gcm", "-o", output],
             stdin=slave, stdout=slave, stderr=subprocess.PIPE,
-            env={**os.environ, "TERM": "xterm"},
+            env={**os.environ, "TERM": "xterm", "LC_ALL": "zh_CN.UTF-8"},
         )
         try:
             screen = b""

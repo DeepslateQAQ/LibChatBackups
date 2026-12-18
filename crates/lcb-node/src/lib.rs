@@ -1,6 +1,6 @@
 //! N-API bridge over the statically linked LibChatBackups codec set.
 //!
-//! Every exported operation returns a Promise backed by a libuv worker so the
+//! Every library operation returns a Promise backed by a libuv worker so the
 //! JavaScript thread never blocks on ZIP, SQLite or hashing work. Byte inputs
 //! are copied before the job starts; results return typed memory owned by the
 //! module. All model JSON that crosses the boundary is text so that 64-bit
@@ -11,12 +11,13 @@
 //! `{code, message, diagnostics}`; the ESM entry lifts those fields onto the
 //! thrown object. A closed document or plan reports `handle.closed`.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use lcb_codecs::{
-    convert as convert_input, detect as detect_input, formats as format_list, parse as parse_input,
-    prepare as prepare_plan, write as write_plan, Document, Edit, Entity, Error as LcbError, Input,
+    detect as detect_input, formats as format_list, parse as parse_input, prepare as prepare_plan,
+    validate_write_options, write as write_plan, Document, Edit, Entity, Error as LcbError, Input,
     Output, ParseOptions, Plan, WriteOptions, WriteResult,
 };
 use napi::bindgen_prelude::{AsyncTask, Env, Task, Uint8Array};
@@ -170,8 +171,11 @@ impl Task for ParseJob {
 
     fn compute(&mut self) -> NapiResult<Self::Output> {
         let input = build_input(&self.input_json, &self.buffers).map_err(wire)?;
-        let options = parse_parse_options(self.options_json.as_deref()).map_err(wire)?;
-        parse_input(&input, &options).map_err(wire)
+        let (options, protected_paths) =
+            parse_parse_options(self.options_json.as_deref()).map_err(wire)?;
+        let mut document = parse_input(&input, &options).map_err(wire)?;
+        document.sources.extend(protected_paths);
+        Ok(document)
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> NapiResult<Self::JsValue> {
@@ -297,6 +301,39 @@ impl DocumentHandle {
             let document = lock_slot(&slot)?;
             let document = document.as_ref().ok_or_else(closed)?;
             document.read_asset(&id, offset, length)
+        }))
+    }
+
+    #[napi]
+    pub fn summary(&self) -> AsyncTask<JsonJob> {
+        let slot = self.slot.clone();
+        AsyncTask::new(JsonJob::new(move || {
+            let document = lock_slot(&slot)?;
+            let document = document.as_ref().ok_or_else(closed)?;
+            let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+            let mut asset_rows = 0usize;
+            for entity in &document.entities {
+                if entity.kind == "asset" {
+                    asset_rows += 1;
+                }
+                *counts.entry(entity.kind.clone()).or_insert(0) += 1;
+            }
+            let count = document.assets.len();
+            let bytes = document
+                .assets
+                .values()
+                .fold(0u64, |total, blob| total.saturating_add(blob.len()));
+            Ok(json!({
+                "format": &document.format,
+                "encrypted": document.encrypted,
+                "counts": counts,
+                "assets": {
+                    "count": count,
+                    "missing": asset_rows.saturating_sub(count),
+                    "bytes": bytes,
+                },
+            })
+            .to_string())
         }))
     }
 
@@ -448,7 +485,7 @@ pub fn convert(
     let base = base.map(|handle| handle.slot.clone());
     AsyncTask::new(OutcomeJob::new(move || {
         let input = build_input(&input_json, &buffers)?;
-        let parse_options = parse_parse_options(parse_options_json.as_deref())?;
+        let (parse_options, protected_paths) = parse_parse_options(parse_options_json.as_deref())?;
         let options = parse_write_options(&options_json)?;
         let output = parse_output(output_json.as_deref())?;
         let base_slot = match &base {
@@ -459,7 +496,11 @@ pub fn convert(
             Some(document) => Some(document.as_ref().ok_or_else(closed)?),
             None => None,
         };
-        let result = convert_input(&input, &parse_options, base_document, &options, output)?;
+        validate_write_options(&options)?;
+        let mut document = parse_input(&input, &parse_options)?;
+        document.sources.extend(protected_paths);
+        let plan = prepare_plan(&document, base_document, &options)?;
+        let result = write_plan(&plan, output)?;
         let info = write_info(&result)?;
         Ok((result.bytes, info))
     }))
@@ -475,9 +516,25 @@ fn write_info(result: &WriteResult) -> Result<String, LcbError> {
 }
 
 #[derive(Deserialize)]
+#[serde(untagged)]
+enum WirePath {
+    Text(String),
+    Bytes(Vec<u8>),
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct WireParseOptions {
+    format: Option<String>,
+    password: Option<String>,
+    #[serde(rename = "protectedPaths")]
+    protected_paths: Vec<WirePath>,
+}
+
+#[derive(Deserialize)]
 struct WireInput {
     #[serde(default)]
-    path: Option<String>,
+    path: Option<WirePath>,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -494,7 +551,7 @@ struct WireFile {
 
 #[derive(Deserialize)]
 struct WireOutput {
-    path: String,
+    path: WirePath,
     #[serde(default)]
     force: bool,
 }
@@ -530,6 +587,36 @@ fn buffer_at(buffers: &[Vec<u8>], index: usize) -> Result<Vec<u8>, LcbError> {
         .ok_or_else(|| invalid("input.invalid", "The input references a missing buffer"))
 }
 
+fn raw_path(bytes: Vec<u8>, code: &'static str, message: &'static str) -> Result<PathBuf, LcbError> {
+    if bytes.is_empty() {
+        return Err(invalid(code, message));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        Ok(PathBuf::from(std::ffi::OsString::from_vec(bytes)))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = bytes;
+        Err(invalid(code, message))
+    }
+}
+
+fn protected_path(path: WirePath) -> Result<PathBuf, LcbError> {
+    match path {
+        WirePath::Text(text) if text.is_empty() => {
+            Err(invalid("options.invalid", "A protected path is empty"))
+        }
+        WirePath::Text(text) => Ok(PathBuf::from(text)),
+        WirePath::Bytes(bytes) => raw_path(
+            bytes,
+            "options.invalid",
+            "A protected path is invalid on this platform",
+        ),
+    }
+}
+
 fn build_input(input_json: &str, buffers: &[Vec<u8>]) -> Result<Input, LcbError> {
     let wire: WireInput = serde_json::from_str(input_json)
         .map_err(|_| invalid("input.invalid", "The input description is malformed"))?;
@@ -544,7 +631,15 @@ fn build_input(input_json: &str, buffers: &[Vec<u8>]) -> Result<Input, LcbError>
         return Ok(Input::Files(entries));
     }
     if let Some(path) = wire.path {
-        return Ok(Input::Path(PathBuf::from(path)));
+        let path = match path {
+            WirePath::Text(text) => PathBuf::from(text),
+            WirePath::Bytes(bytes) => raw_path(
+                bytes,
+                "input.invalid",
+                "The input path is invalid on this platform",
+            )?,
+        };
+        return Ok(Input::Path(path));
     }
     if let Some(name) = wire.name {
         let index = wire
@@ -561,13 +656,21 @@ fn build_input(input_json: &str, buffers: &[Vec<u8>]) -> Result<Input, LcbError>
     }
 }
 
-fn parse_parse_options(json: Option<&str>) -> Result<ParseOptions, LcbError> {
+fn parse_parse_options(json: Option<&str>) -> Result<(ParseOptions, Vec<PathBuf>), LcbError> {
     let text = match json {
         Some(text) if !text.trim().is_empty() && text.trim() != "null" => text,
         _ => "{}",
     };
-    serde_json::from_str(text)
-        .map_err(|_| invalid("options.invalid", "The parse options are not valid"))
+    let wire: WireParseOptions = serde_json::from_str(text)
+        .map_err(|_| invalid("options.invalid", "The parse options are not valid"))?;
+    let mut protected = Vec::with_capacity(wire.protected_paths.len());
+    for path in wire.protected_paths {
+        protected.push(protected_path(path)?);
+    }
+    Ok((
+        ParseOptions { format: wire.format, password: wire.password },
+        protected,
+    ))
 }
 
 fn parse_write_options(json: &str) -> Result<WriteOptions, LcbError> {
@@ -582,8 +685,23 @@ fn parse_output(json: Option<&str>) -> Result<Output, LcbError> {
     };
     let wire: WireOutput = serde_json::from_str(text)
         .map_err(|_| invalid("options.invalid", "The output description is malformed"))?;
-    if wire.path.trim().is_empty() {
-        return Err(invalid("options.invalid", "The output path is empty"));
-    }
-    Ok(Output::Path { path: PathBuf::from(wire.path), force: wire.force })
+    let path = match wire.path {
+        WirePath::Text(text) => {
+            if text.trim().is_empty() {
+                return Err(invalid("options.invalid", "The output path is empty"));
+            }
+            PathBuf::from(text)
+        }
+        WirePath::Bytes(bytes) => {
+            if bytes.is_empty() {
+                return Err(invalid("options.invalid", "The output path is empty"));
+            }
+            raw_path(
+                bytes,
+                "options.invalid",
+                "The output path is invalid on this platform",
+            )?
+        }
+    };
+    Ok(Output::Path { path, force: wire.force })
 }

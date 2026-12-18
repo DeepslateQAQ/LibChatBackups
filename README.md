@@ -7,7 +7,7 @@
 
 在 AI 聊天客户端之间搬家：解析、编辑、合并、转换和写出聊天备份。
 
-同一套 Rust 核心编译进 Python、Node.js、浏览器 WASM、C/C++ 与 C# 绑定，以及命令行 `lcb`。输入始终只读，输出经过完整校验后原子发布；目标格式装不下的内容会逐类列出，不会悄悄丢弃。
+同一套 Rust 核心提供 Python、Node.js、浏览器 WASM、C/C++ 与 C# 绑定。命令行工具 `lcb` 是一个直接使用 Node.js 公共 API 的示例应用。输入始终只读，输出经过完整校验后原子发布；目标格式装不下的内容会逐类列出，不会悄悄丢弃。
 
 ## 支持的格式
 
@@ -38,13 +38,37 @@ Kelivo v1.3.10 的原生备份和旧版 JSON 互转时，会保留每次请求�
 
 [构建工作流](https://github.com/DeepslateQAQ/LibChatBackups/actions/workflows/build.yml) 为 `linux-x64`、`linux-arm64`、`osx-x64`、`osx-arm64` 和 `win-x64` 构建并验证安装包。每次运行的 Artifacts 区域提供两类下载，均附 `SHA256SUMS`。
 
-- `LibChatBackups-<版本>-<rid>` 包含单文件 CLI、abi3 wheel、可搬移 CMake SDK、Node 插件和 FFI 库。Linux 和 macOS 解压后运行 `chmod +x lcb rikkelivo` 恢复执行权限。
+- `LibChatBackups-<版本>-<rid>` 包含 abi3 wheel、可搬移 CMake SDK、Node 插件和 FFI 库。
 - `LibChatBackups-<版本>-packages` 包含覆盖五个平台的 NuGet 和 npm 包。npm 包还包含浏览器所需的 WebAssembly 资源。工作流仅上传构建产物，不向包注册表或 GitHub Releases 发布。
 
 - 仓库：<https://github.com/DeepslateQAQ/LibChatBackups>
 - 工作流运行记录：<https://github.com/DeepslateQAQ/LibChatBackups/actions/workflows/build.yml>
 
 ## 命令行
+
+Node.js ≥ 22。首次发布到 npm 后，可以直接用 npx，或全局安装后运行：
+
+```sh
+npx @deepslateqaq/lcb --help
+npx --package @deepslateqaq/lcb lcb convert backup.zip --to kelivo
+npm install -g @deepslateqaq/lcb
+lcb --version
+```
+
+未发布时可从上方 `-packages` 产物解压 `.tgz`，在解压目录运行 `npm install -g ./deepslateqaq-lcb-0.2.0.tgz`（按版本替换文件名）。npm 包已包含五个平台的原生模块，使用 CLI 只需要 Node.js，无需 Python 或 Rust。
+
+```sh
+lcb formats                       # 查看支持的格式和读写能力
+lcb detect backup.zip             # 识别格式，无需解密
+lcb view backup.zip               # 查看备份统计，不显示聊天内容
+lcb convert backup.zip            # 在终端中选择目标，预览后确认
+lcb convert backup.zip -t kelivo -o chat.zip
+lcb help convert                  # 查看合并、加密和其他转换选项
+```
+
+终端选择器支持直接输入名称筛选、方向键或 Tab 切换、Enter 确认、Esc 取消。`--lang zh|en|auto` 设置语言，`--color auto|always|never` 和 `--no-color` 控制颜色。脚本可以使用 `--json` 获取无颜色的结构化结果；此模式不交互，转换时必须指定 `--to`。
+
+也可以沿用源路径在前的写法：
 
 ```sh
 lcb SOURCE --to <format> [-o PATH] [-f|--force] [--legacy] [--from <format>] \
@@ -77,8 +101,9 @@ let result = write(&plan, Output::Path { path, force: false })?;
 
 `Document` 暴露 `list` / `get` / `read_asset` / `apply` 与诊断；`Plan` 固定本次投影并在严格模式下拒绝发布有损结果。
 
-- Python：`import libchatbackups`，安装包附带 `lcb` 与 `rikkelivo` 两个命令。
-- Node.js ≥ 22：`@deepslateqaq/lcb`（原生模块）与 `@deepslateqaq/lcb/browser`（离线 WASM + SQLite WASM + OPFS 暂存）。
+- Python：`import libchatbackups`。wheel 只提供库，不再安装命令行入口。
+- Node.js ≥ 22：`@deepslateqaq/lcb`（原生模块、`lcb` 和 `rikkelivo` 命令）与 `@deepslateqaq/lcb/browser`（离线 WASM + SQLite WASM + OPFS 暂存）。
+  [命令行示例](bindings/node/lib/cli.js) 演示如何用 `detect`、`parse`、`prepare` 和 `write` 处理备份。`await document.summary()` 只返回格式、加密状态和数据量，不读取消息正文或附件内容。
 - C ABI / C++17：`crates/lcb-ffi` 生成 `liblcb_ffi`，`bindings/cpp` 提供可搬移的 CMake SDK（`find_package(LibChatBackups CONFIG REQUIRED)`，目标 `LibChatBackups::lcb`）。
 - C#：`bindings/csharp` 产出 .NET 8 NuGet `LibChatBackups`，原生库按 RID 放在 `runtimes/<rid>/native/`。
 
@@ -89,6 +114,11 @@ let result = write(&plan, Output::Path { path, force: false })?;
 需要 Rust 1.97+、Python 3.10+（uv、maturin）、Node.js 22+、CMake、C++17 编译器和 .NET 8 SDK。
 
 ```sh
+# 构建 Node.js 绑定并运行命令行工具
+npm --prefix bindings/node ci
+npm --prefix bindings/node run build:native
+node bindings/node/cli.js --help
+
 # Python 绑定（仓库根目录）
 uv sync --locked --group dev
 uv run maturin develop --release
@@ -98,11 +128,25 @@ uv run pytest -q tests bindings/python/tests
 cargo test --locked --workspace
 cargo test --locked -p lcb-codecs --test conformance
 
-# 本机构建 CLI、FFI、wheel、C++ SDK 与 Node 插件到 dist/
+# 本机构建 FFI、wheel、C++ SDK 与 Node 插件到 dist/
 scripts/build.sh
 ```
 
 浏览器构建还需要 `wasm32-unknown-unknown` 目标和 `wasm-bindgen-cli` 0.2.130。依次运行 `npm --prefix bindings/node ci` 和 `npm --prefix bindings/node run build:web`，再用 `npm --prefix bindings/node run test:browser` 在 Chromium 中验证。
+
+## 发布配置
+
+在 GitHub 仓库的 Settings → Environments 创建下表的环境，部署规则仅允许标签 `v*`。在各注册表添加 GitHub Actions 可信发布者时，所有者填 `DeepslateQAQ`，仓库填 `LibChatBackups`，工作流只填 `release.yml`。环境名与下表一致。
+
+| 渠道 | 环境 | 首次配置 |
+| --- | --- | --- |
+| npm | `npm` | 用有 `@deepslateqaq` 写权限的账号手动发布验过的 `.tgz`，然后在包设置绑定可信发布者，允许 `npm publish`。 |
+| PyPI | `pypi` | 在账户 Publishing 页面为 `libchatbackups` 添加 Pending Publisher。 |
+| NuGet | `nuget` | 新建允许发布 `LibChatBackups` 新包与新版本的策略；将个人用户名设为该 GitHub 环境的变量 `NUGET_USER`。 |
+| crates.io | `crates-io` | 先本地发布 Rust 库，再为每个 crate 绑定可信发布者。CLI 随 npm 分发。 |
+| GitHub Releases | `github-release` | 分发各平台的 SDK 和统一的 npm 包。使用工作流自带的 `GITHUB_TOKEN`，无需个人令牌。 |
+
+在 Actions → Release LibChatBackups 手动运行。所有渠道默认关闭：先在 `master` 预演构建、验包和归档。正式发布选择 `master` 历史上与各包版本一致的 `vX.Y.Z` 标签，勾选尚未发布的渠道。普通推送、打标签和 PR 不会发布。
 
 ## 测试与验证
 

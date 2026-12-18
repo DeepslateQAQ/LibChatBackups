@@ -18,10 +18,6 @@ classifiers = [
 Homepage = "https://github.com/DeepslateQAQ/LibChatBackups"
 Repository = "https://github.com/DeepslateQAQ/LibChatBackups"
 
-[project.scripts]
-lcb = "libchatbackups.cli:main"
-rikkelivo = "libchatbackups.cli:main"
-
 [dependency-groups]
 dev = [
     "pytest>=8.0",

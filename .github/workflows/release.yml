@@ -1,0 +1,206 @@
+name: Release LibChatBackups
+
+on:
+  workflow_dispatch:
+    inputs:
+      npm:
+        description: Publish @deepslateqaq/lcb to npm
+        type: boolean
+        default: false
+      pypi:
+        description: Publish the five Python wheels to PyPI
+        type: boolean
+        default: false
+      nuget:
+        description: Publish LibChatBackups to NuGet.org
+        type: boolean
+        default: false
+      crates:
+        description: Publish the Rust libraries to crates.io
+        type: boolean
+        default: false
+      github_release:
+        description: Publish the C/C++ SDK archives and npm CLI tarball on GitHub
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check package versions and require a matching tag for publication
+        env:
+          PUBLISH: ${{ inputs.npm || inputs.pypi || inputs.nuget || inputs.crates || inputs.github_release }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, tomllib, xml.etree.ElementTree as ET
+          from pathlib import Path
+          version = tomllib.loads(Path('Cargo.toml').read_text())['workspace']['package']['version']
+          if not re.fullmatch(r'(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}', version):
+              raise SystemExit('Expected a stable X.Y.Z version')
+          cmake = Path('bindings/cpp/CMakeLists.txt').read_text()
+          versions = {
+              'npm': json.loads(Path('bindings/node/package.json').read_text())['version'],
+              'Python': tomllib.loads(Path('pyproject.toml').read_text())['project']['version'],
+              'NuGet': ET.parse('bindings/csharp/src/LibChatBackups/LibChatBackups.csproj').findtext('.//Version'),
+              'CMake': re.search(r'project\(LibChatBackups\s+VERSION\s+(\S+)', cmake).group(1),
+          }
+          for package, actual in versions.items():
+              if actual != version:
+                  raise SystemExit(f'{package}: expected {version}, found {actual}')
+          if os.environ['PUBLISH'] == 'true' and os.environ['GITHUB_REF'] != f'refs/tags/v{version}':
+              raise SystemExit(f'Publish only from tag v{version}; uncheck all channels to rehearse')
+          PY
+          if [[ "$PUBLISH" == true ]]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/master
+          fi
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    with:
+      manylinux: true
+
+  stage:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: LibChatBackups-${{ needs.build.outputs.version }}-*
+          path: artifacts
+      - name: Stage only the verified packages and native SDKs
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release/{github,npm,nuget,pypi}
+          prefix="LibChatBackups-$VERSION"
+          packages="artifacts/$prefix-packages"
+          (cd "$packages" && sha256sum -c SHA256SUMS)
+          cp "$packages/deepslateqaq-lcb-$VERSION.tgz" release/npm/
+          cp "$packages/deepslateqaq-lcb-$VERSION.tgz" release/github/
+          cp "$packages/LibChatBackups.$VERSION.nupkg" release/nuget/
+          for rid in linux-x64 linux-arm64 osx-x64 osx-arm64 win-x64; do
+            name="$prefix-$rid"
+            dir="artifacts/$name"
+            (cd "$dir" && sha256sum --check --quiet SHA256SUMS)
+            wheel=("$dir/libchatbackups-$VERSION-"*-abi3-*.whl)
+            test "${#wheel[@]}" -eq 1
+            cp "${wheel[0]}" release/pypi/
+            if [[ "$rid" == win-x64 ]]; then
+              (cd "$dir" && zip -qr "$GITHUB_WORKSPACE/release/github/$name.zip" sdk)
+            else
+              tar -C "$dir" -czf "release/github/$name.tar.gz" sdk
+            fi
+          done
+          wheels=(release/pypi/*.whl)
+          test "${#wheels[@]}" -eq 5
+          (cd release/github && sha256sum LibChatBackups-* deepslateqaq-lcb-*.tgz > SHA256SUMS)
+          (cd release && sha256sum npm/* nuget/* pypi/* > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-assets
+          path: release/
+          if-no-files-found: error
+
+  npm:
+    needs: stage
+    if: inputs.npm && github.ref_type == 'tag'
+    environment: npm
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - &assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-assets
+          path: release
+      - run: npm publish release/npm/*.tgz --registry=https://registry.npmjs.org/ --access public --ignore-scripts
+
+  pypi:
+    needs: stage
+    if: inputs.pypi && github.ref_type == 'tag'
+    environment: pypi
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - *assets
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: release/pypi/
+
+  nuget:
+    needs: stage
+    if: inputs.nuget && github.ref_type == 'tag'
+    environment: nuget
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - *assets
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push release/nuget/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+
+  crates:
+    needs: stage
+    if: inputs.crates && github.ref_type == 'tag'
+    environment: crates-io
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: '1.97.0'
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+        id: auth
+      - env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --registry crates-io --locked -p lcb-storage -p lcb-schemas -p lcb-core -p 'lcb-codec-*' -p lcb-codecs
+
+  github-release:
+    needs: stage
+    if: inputs.github_release && github.ref_type == 'tag'
+    environment: github-release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - *assets
+      - working-directory: release/github
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "LibChatBackups $GITHUB_REF_NAME" \
+            LibChatBackups-* deepslateqaq-lcb-*.tgz SHA256SUMS

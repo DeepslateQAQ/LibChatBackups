@@ -19,10 +19,20 @@
     },
     "./package.json": "./package.json"
   },
+  "bin": {
+    "lcb": "./cli.js",
+    "rikkelivo": "./rikkelivo.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "engines": {
     "node": ">=22"
   },
   "files": [
+    "cli.js",
+    "rikkelivo.js",
     "index.js",
     "index.d.ts",
     "browser.js",
@@ -35,7 +45,7 @@
     "build": "node scripts/build-native.mjs",
     "build:native": "node scripts/build-native.mjs",
     "build:web": "node scripts/build-web.mjs",
-    "test": "node --test test/formats.test.js test/precision.test.js test/parse.test.js test/document.test.js test/write.test.js test/errors.test.js",
+    "test": "node --test test/cli.test.js test/formats.test.js test/precision.test.js test/parse.test.js test/document.test.js test/write.test.js test/errors.test.js",
     "test:types": "tsc -p tsconfig.types.json",
     "test:browser": "node test/browser.js"
   },

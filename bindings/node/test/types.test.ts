@@ -30,6 +30,10 @@ async function check(): Promise<void> {
   const detections = await detect(new Uint8Array([1, 2, 3]));
   const input = { name: 'chatgpt.zip', data: new Uint8Array(0) };
   const document: Document = await parse(input, { format: null, password: null });
+  const stats = await document.summary();
+  const documentCounts: Record<string, number> = stats.counts;
+  const size: number | string = stats.assets.bytes;
+  void [documentCounts, size];
   const format: string = document.format;
   const diagnostics: Diagnostic[] = document.diagnostics;
   const pages: Entity[] = await document.list('message', 0, 10);
@@ -63,6 +67,8 @@ async function check(): Promise<void> {
     { format: 'kelivo' },
     { path: '/tmp/unused.zip', force: false },
   );
+  await convert({ path: new Uint8Array([97]) }, { protectedPaths: ['key.txt'] }, options,
+    { path: new Uint8Array([98]), force: true });
   const toBase = await convert(
     new Uint8Array([0]),
     { format: 'chatgpt' },

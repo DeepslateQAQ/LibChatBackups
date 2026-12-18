@@ -13,35 +13,9 @@ import pytest
 
 from backup_fixtures import make_backup, read_observables
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _binary() -> Path:
-    """Resolve ``lcb`` without ever falling back to a PATH binary."""
-    override = os.environ.get("LCB_BINARY")
-    if override:
-        candidate = Path(override)
-        if candidate.is_file():
-            return candidate
-        pytest.skip(f"LCB_BINARY is set to {candidate}, but it is missing")
-    suffix = ".exe" if os.name == "nt" else ""
-    for profile in ("release", "debug"):
-        candidate = _REPO_ROOT / "target" / profile / f"lcb{suffix}"
-        if candidate.is_file():
-            return candidate
-    pytest.skip(
-        "lcb was not found under target/release or target/debug; "
-        "build it with `cargo build -p lcb-cli --bins` or set LCB_BINARY")
-
-
-@pytest.fixture(scope="session")
-def lcb() -> Path:
-    return _binary()
-
-
-def _run(lcb: Path, args, *, cwd: Path | None = None) -> subprocess.CompletedProcess:
+def _run(lcb: list[str], args, *, cwd: Path | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [str(lcb), *(str(arg) for arg in args)],
+        [*lcb, *(str(arg) for arg in args)],
         cwd=cwd,
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -49,7 +23,7 @@ def _run(lcb: Path, args, *, cwd: Path | None = None) -> subprocess.CompletedPro
         encoding="utf-8",
         errors="replace",
         timeout=120,
-        env={**os.environ, "TERM": "dumb"},
+        env={**os.environ, "TERM": "dumb", "LC_ALL": "zh_CN.UTF-8"},
     )
 
 

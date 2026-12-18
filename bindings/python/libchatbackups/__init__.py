@@ -16,7 +16,6 @@ from ._native import (
     formats,
     parse,
     prepare,
-    run_cli,
     write,
 )
 
@@ -32,6 +31,5 @@ __all__ = [
     "formats",
     "parse",
     "prepare",
-    "run_cli",
     "write",
 ]
