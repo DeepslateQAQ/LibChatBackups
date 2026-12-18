@@ -104,7 +104,13 @@ fn definitions(db: &Database) -> Result<BTreeMap<String, Value>, Error> {
 fn column_info(db: &Database, table: &str) -> Result<Vec<Value>, Error> {
     // Use the pragma directly; an input can itself contain a table named
     // pragma_table_xinfo. Include hidden/generated columns in the comparison.
-    Ok(db.query(&format!("PRAGMA main.table_xinfo({})", quote_ident(table)), &[])?)
+    let mut columns = db.query(&format!("PRAGMA main.table_xinfo({})", quote_ident(table)), &[])?;
+    for col in &mut columns {
+        if col["notnull"] == 0 && col["dflt_value"].as_str().is_some_and(|s| s.eq_ignore_ascii_case("NULL")) {
+            col["dflt_value"] = Value::Null;
+        }
+    }
+    Ok(columns)
 }
 
 struct Catalog {
@@ -251,11 +257,24 @@ fn appended_span(sql: &str, known: usize, added: usize) -> Option<Range<usize>> 
 }
 
 fn same_definition(expected: &str, actual: &str, omit: Range<usize>) -> bool {
-    let mut input = TOKENS.find_iter(actual).filter(|m| !omit.contains(&m.start()));
-    for token in TOKENS.find_iter(expected) {
-        if !input.next().is_some_and(|m| same_token(token.as_str(), m.as_str())) {
+    let mut input = TOKENS.find_iter(actual).filter(|m| !omit.contains(&m.start()))
+        .map(|m| m.as_str()).peekable();
+    let mut after_type = false;
+    for token in TOKENS.find_iter(expected).map(|m| m.as_str()) {
+        // Drift emits e.g. TEXT NULL. An ADD COLUMN migration can leave
+        // NULL implicit or supply DEFAULT NULL. Only consume these tokens
+        // after a nullable type in the export, never in a CHECK or index.
+        if after_type && token == "NULL" {
+            input.next_if(|s| s.eq_ignore_ascii_case("NULL"));
+            if input.next_if(|s| s.eq_ignore_ascii_case("DEFAULT")).is_some()
+                && input.next_if(|s| s.eq_ignore_ascii_case("NULL")).is_none()
+            {
+                return false;
+            }
+        } else if !input.next().is_some_and(|m| same_token(token, m)) {
             return false;
         }
+        after_type = matches!(token, "TEXT" | "INTEGER" | "REAL" | "BLOB") && expected.starts_with("CREATE TABLE ");
     }
     input.next().is_none()
 }
@@ -444,6 +463,23 @@ mod tests {
                   ALTER TABLE conversation_rows ADD COLUMN chat_model_id TEXT NULL;
                   PRAGMA user_version=2;")?;
         assert_eq!(validate(&db, "kelivo", 2, &mut Document::new("kelivo"))?, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn nullable_migrations_preserve_constraints_and_literal_defaults() -> Result<(), Error> {
+        for (declaration, accepted) in [
+            ("TEXT", true), ("TEXT DEFAULT NULL", true), ("TEXT NULL DEFAULT null", true),
+            ("TEXT DEFAULT 'NULL'", false), ("TEXT NOT NULL", false),
+            ("TEXT DEFAULT NULL CHECK(length(chat_model_id) > 0)", false),
+        ] {
+            let db = create("kelivo", 1)?;
+            db.batch(&format!("ALTER TABLE conversation_rows ADD COLUMN chat_model_provider TEXT NULL;
+                               ALTER TABLE conversation_rows ADD COLUMN chat_model_id {declaration};
+                               PRAGMA user_version=2;"))?;
+            let result = validate(&db, "kelivo", 2, &mut Document::new("kelivo"));
+            assert_eq!(result.is_ok(), accepted, "{declaration}");
+        }
         Ok(())
     }
 

@@ -888,16 +888,24 @@ fn readable(value: &Value) -> Option<String> {
     }
 }
 
-fn project_tool(part: &mut Value, report: &mut Vec<Diagnostic>) {
-    if !part["approval"].is_null() {
-        loss(report, "tool approval", 1, "The target cannot restore this tool approval state.");
-        remove(part, "approval");
+fn project_tool(part: &mut Value, room: bool, report: &mut Vec<Diagnostic>) {
+    if let Some(state) = remove(part, "approval").filter(|v| !v.is_null()) {
+        // Room's Auto is the absence of an explicit decision. Only omit it
+        // for executed history, never translate it into a target permission.
+        let default_history = room && !list(&part["output"]).is_empty()
+            && state["type"] == "auto" && state.as_object().is_some_and(|v| v.len() == 1);
+        if !default_history {
+            loss(report, "tool approval", 1, "The target cannot restore this tool approval state.");
+        }
     }
     if !part["started_ms"].is_null() || !part["finished_ms"].is_null() {
         loss(report, "tool timing", 1, "Drift stores tools in sequence without individual start and finish times.");
     }
     if let Some(raw) = part["input_json"].as_str() {
-        if serde_json::from_str::<serde::de::IgnoredAny>(raw).is_err() {
+        // RikkaHub UIMessagePart.Tool.inputAsJson uses input.ifBlank { "{}" }.
+        if room && raw.trim().is_empty() {
+            part["input_json"] = "{}".into();
+        } else if serde_json::from_str::<serde::de::IgnoredAny>(raw).is_err() {
             loss(report, "tool arguments", 1, "Invalid JSON arguments were retained as literal text.");
         }
     }
@@ -924,7 +932,7 @@ fn project_tool(part: &mut Value, report: &mut Vec<Diagnostic>) {
     if !output.is_empty() { children.push(json!({"kind":"text", "text":output})); }
 }
 
-fn project_parts(data: &mut Value, native: bool, report: &mut Vec<Diagnostic>) -> Result<(), Error> {
+fn project_parts(data: &mut Value, native: bool, room: bool, report: &mut Vec<Diagnostic>) -> Result<(), Error> {
     let mut reasoning_starts = 0;
     let mut reasoning_ends = 0;
     let parts = data["parts"].as_array_mut().ok_or_else(invalid)?;
@@ -945,7 +953,7 @@ fn project_parts(data: &mut Value, native: bool, report: &mut Vec<Diagnostic>) -
                 }
                 true
             }
-            "tool" => { project_tool(part, report); true }
+            "tool" => { project_tool(part, room, report); true }
             "image" | "file" | "document" | "video" | "audio" => {
                 if matches!(part["kind"].as_str(), Some("video" | "audio")) {
                     loss(report, "attachment part", 1, "Audio or video was kept as a file attachment.");
@@ -984,7 +992,8 @@ fn project_parts(data: &mut Value, native: bool, report: &mut Vec<Diagnostic>) -
     Ok(())
 }
 
-fn project_message(data: &mut Value, native: bool, legacy: bool, report: &mut Vec<Diagnostic>) -> Result<(), Error> {
+fn project_message(data: &mut Value, source: &str, legacy: bool, report: &mut Vec<Diagnostic>) -> Result<(), Error> {
+    let native = matches!(source, "kelivo" | "cuplivo");
     if data["is_streaming"] == true {
         data["is_streaming"] = false.into();
         report.push(Diagnostic::info("value_defaulted", "streaming", "An unfinished response was restored as non-streaming."));
@@ -1027,7 +1036,7 @@ fn project_message(data: &mut Value, native: bool, legacy: bool, report: &mut Ve
             loss(report, "provider artifact", previous - artifacts.len(), "Only one Gemini thought signature can be transferred per message.");
         }
     }
-    project_parts(data, native, report)?;
+    project_parts(data, native, source == "rikkahub", report)?;
     Ok(())
 }
 
@@ -1332,7 +1341,7 @@ pub(crate) fn project(doc: &mut Document, target: &str, legacy: bool) -> Result<
             "conversation" => project_conversation(entity, &links, native, target, legacy, &mut doc.diagnostics)?,
             "message" => {
                 let data = &mut entity.data;
-                project_message(data, native, legacy, &mut doc.diagnostics)?;
+                project_message(data, &doc.format, legacy, &mut doc.diagnostics)?;
                 if target == "kelivo" && data["role"] == "assistant" && string(data, "speaker_id").is_some()
                     && (legacy || doc.format == "cuplivo") {
                     quote_speaker(data, &links);
@@ -1431,6 +1440,24 @@ mod tests {
     }
 
     #[test]
+    fn room_tool_defaults_are_not_permissions_or_malformed_arguments() {
+        let mut data = json!({"role":"assistant", "created_ms":0, "parts":[
+            {"kind":"tool", "input_json":" \n", "approval":{"type":"auto"},
+             "output":[{"kind":"text", "text":"done"}]},
+            {"kind":"tool", "input_json":"broken", "approval":{"type":"denied"}},
+            {"kind":"tool", "input_json":"{}", "approval":{"type":"auto"}, "output":[]},
+            {"kind":"tool", "approval":{"future":true}, "output":[{"kind":"text", "text":"done"}]}
+        ]});
+        let mut report = Vec::new();
+        project_message(&mut data, "rikkahub", false, &mut report).unwrap();
+        let parts = &data["parts"];
+        assert_eq!(encode_tool(&parts[0]), json!({"arguments":{}, "content":"done"}));
+        assert_eq!(encode_tool(&parts[1])["arguments"], json!({"raw":"broken"}));
+        assert_eq!(report.iter().filter(|d| d.category == "tool arguments").count(), 1);
+        assert_eq!(report.iter().filter(|d| d.category == "tool approval").count(), 3);
+    }
+
+    #[test]
     fn request_usages_survive_projection_without_replacing_turn_or_finish_totals() {
         let requests = json!([{"totalTokens":0}, {"totalTokens":7,"cacheWriteTokens":2}]);
         let mut data = json!({
@@ -1438,7 +1465,7 @@ mod tests {
             "last_usage":{"total":7}, "extras":{"tokens.requests":3,"tokens.byRequest":requests}
         });
         let mut report = Vec::new();
-        project_message(&mut data, false, false, &mut report).unwrap();
+        project_message(&mut data, "rikkahub", false, &mut report).unwrap();
         let extras = encode_extras(&data, &HashMap::new());
         assert_eq!(extras["tokens.byRequest"], requests);
         assert_eq!(extras["tokens.requests"], 3);

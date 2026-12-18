@@ -46,6 +46,24 @@ struct Field {
     default_value: Option<String>,
 }
 
+impl Field {
+    fn matches_default(&self, actual: Option<&str>) -> bool {
+        // Android migrations can spell out DEFAULT NULL where a fresh Room
+        // database omits the clause. The quoted string 'NULL' is different.
+        // SQLite can retain redundant parentheses around a literal. Compare
+        // only with the pinned constants; never evaluate a source expression.
+        let actual = actual.map(|mut sql| {
+            while let Some(inner) = sql.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+                sql = inner.trim_ascii();
+            }
+            sql
+        });
+        actual == self.default_value.as_deref()
+            || (!self.not_null && self.default_value.is_none()
+                && actual.is_some_and(|sql| sql.eq_ignore_ascii_case("NULL")))
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PrimaryKey {
@@ -77,7 +95,7 @@ fn unsupported() -> Error {
     Error::new("format.unsupported_version", "Unsupported RikkaHub Room version")
 }
 
-fn mismatch(detail: &'static str) -> Error {
+fn mismatch(detail: impl Into<String>) -> Error {
     Error::new("input.invalid", detail)
 }
 
@@ -218,9 +236,10 @@ fn check_table(db: &Database, table: &Table, sql: &str) -> Result<(), Error> {
             col["name"] == field.column_name && col["hidden"] == 0 && col["pk"] == pk
                 && col["type"].as_str().is_some_and(|s| s.eq_ignore_ascii_case(&field.affinity))
                 && col["notnull"] == u8::from(field.not_null)
-                && col["dflt_value"].as_str() == field.default_value.as_deref()
+                && field.matches_default(col["dflt_value"].as_str())
         }) {
-            return Err(mismatch("Room column, default or primary key mismatch"));
+            return Err(mismatch(format!("Room column, default or primary key mismatch: {}.{}",
+                table.table_name, field.column_name)));
         }
     }
     check_indices(db, table)?;
@@ -465,6 +484,24 @@ mod tests {
         let db = create(35)?;
         db.batch("PRAGMA user_version=36")?;
         assert_eq!(validate(&db).unwrap_err().code, "format.unsupported_version");
+        Ok(())
+    }
+
+    #[test]
+    fn migrated_nullable_column_accepts_sql_null_but_not_text_null() -> Result<(), Error> {
+        let db = create(34)?;
+        db.batch("ALTER TABLE workspaces DROP COLUMN ssh_config;
+                  ALTER TABLE workspaces ADD COLUMN ssh_config TEXT DEFAULT NULL")?;
+        assert_eq!(validate(&db)?, 34);
+        db.batch("ALTER TABLE workspaces DROP COLUMN storage_mounts;
+                  ALTER TABLE workspaces ADD COLUMN storage_mounts TEXT NOT NULL DEFAULT (('[]'))")?;
+        assert_eq!(validate(&db)?, 34);
+
+        db.batch("ALTER TABLE workspaces DROP COLUMN ssh_config;
+                  ALTER TABLE workspaces ADD COLUMN ssh_config TEXT DEFAULT 'NULL'")?;
+        let err = validate(&db).unwrap_err();
+        assert_eq!(err.code, "input.invalid");
+        assert!(err.message.contains("workspaces.ssh_config"));
         Ok(())
     }
 
