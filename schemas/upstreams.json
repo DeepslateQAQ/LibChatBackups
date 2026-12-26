@@ -1,9 +1,9 @@
 {
   "rikkahub": {
     "repo": "rikkahub/rikkahub",
-    "tag": "3.4.0",
-    "sha": "077924ae2cb4057fb8821e741bf5beb6970af5de",
-    "published_at": "2026-12-12T11:05:37Z",
+    "tag": "3.4.1",
+    "sha": "52656fa1ff48e21381214b8e43e760e5a53d446d",
+    "published_at": "2026-12-21T15:19:39Z",
     "prerelease": false,
     "schemas": {
       "app/schemas/me.rerere.rikkahub.data.db.AppDatabase/24.json": "13864331abda7a7bc15aefeb672672ce23ec864ec5c6363291580883f5b051b1",
@@ -63,10 +63,10 @@
   },
   "cuplivo": {
     "repo": "cuplivo/cuplivo",
-    "tag": "v6.1.0",
-    "sha": "28f3ddf19331bc92aae1571ae4a5877b91172dd6",
-    "published_at": "2026-12-16T12:30:27Z",
-    "prerelease": true,
+    "tag": "v6.5.0",
+    "sha": "de1499c214beaaec0ec4c851819d68a166e4f377",
+    "published_at": "2026-12-21T13:44:25Z",
+    "prerelease": false,
     "schemas": {
       "drift_schemas/app_database/drift_schema_v1.json": "f0df6c02d0d73fe1a8d08ef03145b68ff023437887b6e78d2b881e10fbe71804",
       "drift_schemas/app_database/drift_schema_v2.json": "1a18f0c7f7bc35bec5e16da470cc66b5606b527490d4b683524ad2829a61ea83",
@@ -74,23 +74,24 @@
       "drift_schemas/app_database/drift_schema_v5.json": "3882b689eac27ac91d1b46306d6e0709a296437750c41a0dea3c24d852062820",
       "drift_schemas/app_database/drift_schema_v6.json": "af13b37bca75fd74b071a3101673f8d4c24cd6605bee51c5d42d18a02c7f2610",
       "drift_schemas/app_database/drift_schema_v7.json": "d9681094ad736f9383ad258eb9410a05deaf051c360b21d96c5c9ba98574501e",
-      "drift_schemas/app_database/drift_schema_v8.json": "9f1de6a03518718e14e6a6e23226757640062d9009ed526ee7a9ed5f3e7bd7c3"
+      "drift_schemas/app_database/drift_schema_v8.json": "9f1de6a03518718e14e6a6e23226757640062d9009ed526ee7a9ed5f3e7bd7c3",
+      "drift_schemas/app_database/drift_schema_v9.json": "ffe9985cef4060938be0d983aed4c87eb334b4dfc566f2cdd3a95f2f757f80a4"
     },
     "sources": {
-      "lib/core/database/app_database.dart": "1efbff9e7ccf94918341681189a13d92b567f50b226c9935b71a2e1a7ef46904",
-      "lib/core/database/backup_content_filter.dart": "05b2155924c159a6ded117b401430b0a29c52fef2c9939e2de9f492eed5fe041",
-      "lib/core/database/backup_portability.dart": "622a0835664c96bc4722b1a58d6a2207edb6e0f44315a380890f0d170260218b",
-      "lib/core/database/business_data.dart": "88cb7fd437f2a59dc51160e9b58f5c2ac69106edf5fe6684b8d01bee59d9c357",
-      "lib/core/database/business_repository.dart": "71ee20ca1b546d12dc56e6f330b7578a179bf22e0f134fd3b3e5d0af745c59e6",
+      "lib/core/database/app_database.dart": "be08c486cb29900d185e696dd540584e6b6f082ca5277597de2f2d48492c1ec1",
+      "lib/core/database/backup_content_filter.dart": "c1ecbfc0f0c0c74f329b36e90521a42141d8f81f32c9f131cf38c3911d23c9e5",
+      "lib/core/database/backup_portability.dart": "50a81438f62b84cd726f7363c474ab23d4f39213afdc026f038e37dd98c68c78",
+      "lib/core/database/business_data.dart": "0f2daa610cbad660eacb0c7af50bba170f2e3e2ceef4525c624b8b9b0af3b26d",
+      "lib/core/database/business_repository.dart": "5374667765e0a7ebd3e4cee1528695aacad2751204042324642e8218afeb0068",
       "lib/core/database/business_written_keys.dart": "06c4e5506a3d9227db63694d75b405289d91feb67421456fb9ed5f847c0ebf47",
-      "lib/core/database/kelivo_vocabulary.dart": "fe23bea45886eec36858aa8db451915b50603ee0698069cd85d1b405779f7bd5",
-      "lib/core/database/media_repository.dart": "1b22b484c9784767ef4aebb08b2eba97039b41dd916a389c38c682c2d9258667",
+      "lib/core/database/kelivo_vocabulary.dart": "d4a52f18c674db842f69189a8220a5a5d72e05b17bce223f690c28589be41cc5",
+      "lib/core/database/media_repository.dart": "c3a2a1ed256f6247c829ddf36142c5c020c0a66cb99ac2fdafa0a8e63be74bc6",
       "lib/core/database/schema_migrations.dart": "07f09bb369637593926c138ceee067de47be12b48eeda54e4ed88943e84f9e6f",
       "lib/core/services/backup/backup_archive_format.dart": "e3c38348d30687ba67f258f92ccb8b8ee28db05c1781f1eb7aa71a85b59293c8",
-      "lib/core/services/backup/backup_encryption.dart": "7fc4212c8a3e12b3d4f18db8faaca60e0e0a2cbb79816aa2537c4c7844c6e61a",
-      "lib/core/services/backup/backup_settings_validator.dart": "717bc834847c8e345cbe7e079fd8758ba02ca086ed1efe6cab3337b53b9b8a22",
-      "lib/core/services/backup/data_sync.dart": "8a0b33bbd7b524422528e4f38995c2d371929c289ec7c1326e87ec347c94b137",
-      "lib/core/services/backup/restore_bundle_staging.dart": "a226e137d46895450925ae46b2935f3137c1643c9b14c2b6fca464f6ce606cd3"
+      "lib/core/services/backup/backup_encryption.dart": "babb5e8356f64a631a6d933ac2a8f2b44c26d4b7383cbab4d787509db1f5f5d7",
+      "lib/core/services/backup/backup_settings_validator.dart": "e6297e62ffeb2d246e087beca7cdc5320240d4d382a83eb71e392aff962aec76",
+      "lib/core/services/backup/data_sync.dart": "b3d2a1cfc7b6984eeb1aaea6c5972478ab33a3c04cef8ec00b3881c7508a3693",
+      "lib/core/services/backup/restore_bundle_staging.dart": "f7d143e060d219352fac63d308fdc58100cdbe7e21cda6da5ab92d86e9ee56f3"
     }
   }
 }

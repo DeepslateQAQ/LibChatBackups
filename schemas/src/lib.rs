@@ -43,7 +43,7 @@ mod tests {
                 .unwrap()
                 .iter()
                 .any(|e| e["data"]["name"] == "message_rows"));
-            if (5..=8).contains(&version) {
+            if version >= 5 {
                 let cuplivo = super::text(&format!("cuplivo/drift_{version}.json")).unwrap();
                 let shared: serde_json::Value =
                     serde_json::from_str(&cuplivo.replace("package:Cuplivo/", "package:Kelivo/"))
